@@ -13,6 +13,8 @@ var view:SubViewport
 var lounge:LoungeScene
 var game_hud:Control
 var menu:Control
+var retro:RetroArcade
+var retro_best:int=0
 var venue_picker:Control
 var venue_cards:Array[Button]=[]
 var venue_names:Array[Label]=[]
@@ -97,6 +99,7 @@ func _ready():
 	build_hud()
 	build_menu()
 	build_venue_picker()
+	build_retro()
 	build_overlay()
 	setup_sound()
 	resized.connect(layout)
@@ -110,7 +113,14 @@ func _ready():
 		run_smoke_test();return
 	if preview_path!="":
 		preview_mode=true
-		if "--venue-picker-preview" in args:show_venues("career")
+		if "--retro-preview" in args:
+			start_retro()
+			retro.simulate=true
+			retro.game.select_lane(1)
+			retro.game.launch()
+			for _i in range(4):retro.game.tick(.12)
+			retro.refresh()
+		elif "--venue-picker-preview" in args:show_venues("career")
 		elif "--settings-preview" in args:show_settings()
 		elif not "--menu-preview" in args:
 			var venue:int=0
@@ -219,6 +229,11 @@ func build_menu():
 	menu_actions.append(button("CAREER  ·  Work the city’s bars",show_venues.bind("career"),true))
 	menu_actions.append(button("ENDLESS RUSH  ·  High-score challenge",show_venues.bind("endless")))
 	menu_actions.append(button("PRACTICE  ·  Learn behind the bar",show_venues.bind("practice")))
+	var og=button("OG ARCADE  ·  Classic-style rush",start_retro)
+	og.add_theme_stylebox_override("normal",style(Color("#261d32"),AMBER.darkened(.25)))
+	og.add_theme_stylebox_override("hover",style(Color("#3f2947"),AMBER))
+	og.add_theme_color_override("font_color",AMBER)
+	menu_actions.append(og)
 	for b in menu_actions:menu.add_child(b)
 	menu_help=button("HOW TO PLAY",show_help);menu.add_child(menu_help)
 	menu_settings=button("SETTINGS",show_settings);menu.add_child(menu_settings)
@@ -280,6 +295,47 @@ func layout_picker(area:Rect2,portrait:bool,u:float):
 		place(nam,inset,top,cw-2*inset,nh);place(music,inset,top+nh,cw-2*inset,mh)
 		desc.visible=spare-nh-mh>=desc.get_combined_minimum_size().y
 		if desc.visible:place(desc,inset,top+nh+mh,cw-2*inset,spare-nh-mh)
+func build_retro():
+	retro=RetroArcade.new()
+	add_child(retro)
+	retro.pause_requested.connect(pause_retro)
+	retro.mute_requested.connect(toggle_mute)
+	retro.game_ended.connect(show_retro_result)
+	retro.cue_requested.connect(play_retro_fx)
+	retro.set_muted(muted)
+func start_retro():
+	shift.state="retro"
+	world.hide();view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+	game_hud.hide();menu.hide();venue_picker.hide();overlay.hide();overlay_kind=""
+	stop_ambience()
+	play_music("retro")
+	retro.simulate=preview_mode
+	retro.start_run(retro_best)
+	retro.set_muted(muted)
+	layout()
+func pause_retro():
+	if not retro.active or retro.game.state=="lost":return
+	retro.suspended=true
+	retro_pause_panel()
+func retro_pause_panel():
+	modal_start("retro_pause","OG ARCADE PAUSED","Slide drinks toward customers. Switch lanes to catch returning empty glasses.")
+	modal_button("RESUME",resume_retro,true)
+	modal_button("SETTINGS",show_settings)
+	modal_button("MAIN MENU",show_menu);layout_modal()
+func resume_retro():
+	if not retro.active or retro.game.state=="lost":return
+	retro.suspended=false;overlay.hide();overlay_kind=""
+func show_retro_result(points:int):
+	retro_best=maxi(retro_best,points)
+	save_settings()
+	modal_start("retro_result","SHIFT OVER","SCORE  "+str(points)+"\nBEST  "+str(retro_best)+"\nWAVES REACHED  "+str(retro.game.wave)+"\nDRINKS SERVED  "+str(retro.game.served)+"  •  EMPTIES CAUGHT  "+str(retro.game.caught))
+	modal_button("PLAY AGAIN",start_retro,true)
+	modal_button("MAIN MENU",show_menu);layout_modal()
+func play_retro_fx(key:String):
+	if muted or effects_volume<=0:return
+	if players.has(key):
+		var p:AudioStreamPlayer=players[key]
+		p.play()
 func build_overlay():
 	overlay=Control.new();overlay.mouse_filter=Control.MOUSE_FILTER_STOP;add_child(overlay)
 	var shade=ColorRect.new();shade.color=Color("#050b14df");shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);overlay.add_child(shade)
@@ -319,6 +375,7 @@ func layout():
 	# Shared menu layout is measured from actual font metrics, not fixed title offsets.
 	layout_menu(Rect2(sl,st,w,h),portrait,u)
 	layout_picker(Rect2(sl,st,w,h),portrait,u)
+	if is_instance_valid(retro):retro.layout_in(Rect2(sl,st,w,h),sz)
 	layout_modal()
 	refresh_bubbles()
 func fit_hud_font(c:Control,requested:float,width:float,samples:Array=[]):
@@ -435,7 +492,7 @@ func layout_menu(area:Rect2,portrait:bool,u:float):
 	var st:float=area.position.y
 	place(menu_image,sl,st,w,h)
 	var mw:float=w if portrait else minf(w*.56,690.0*u)
-	var scale:float=minf(u,h/530.0)
+	var scale:float=minf(u,h/580.0)
 	scale=maxf(scale,.4)
 	var margin:float=0
 	var cw:float=0
@@ -462,10 +519,11 @@ func layout_menu(area:Rect2,portrait:bool,u:float):
 			menu_row_height(menu_actions[0],54*scale),
 			menu_row_height(menu_actions[1],54*scale),
 			menu_row_height(menu_actions[2],54*scale),
+			menu_row_height(menu_actions[3],54*scale),
 			maxf(menu_row_height(menu_help,36*scale),menu_row_height(menu_settings,36*scale)),
 			menu_row_height(menu_best,24*scale)
 		]
-		spaces=[8*scale,3*scale,8*scale,16*scale,6*scale,6*scale,9*scale,8*scale,0]
+		spaces=[8*scale,3*scale,8*scale,16*scale,6*scale,6*scale,6*scale,9*scale,8*scale,0]
 		content_h=0
 		for i in range(heights.size()):content_h+=heights[i]+spaces[i]
 		if content_h+2*margin<=h:break
@@ -477,15 +535,15 @@ func layout_menu(area:Rect2,portrait:bool,u:float):
 	place(menu_panel,sl,panel_top,mw,panel_h)
 	var cx:float=sl+margin
 	var cy:float=panel_top+maxf(margin,(panel_h-content_h)*.5)
-	var rows:Array[Control]=[menu_brand,menu_title,menu_sub,menu_pitch,menu_actions[0],menu_actions[1],menu_actions[2]]
+	var rows:Array[Control]=[menu_brand,menu_title,menu_sub,menu_pitch,menu_actions[0],menu_actions[1],menu_actions[2],menu_actions[3]]
 	for i in range(rows.size()):
 		place(rows[i],cx,cy,cw,heights[i])
 		cy+=heights[i]+spaces[i]
 	var half:float=(cw-10*scale)*.5
-	place(menu_help,cx,cy,half,heights[7])
-	place(menu_settings,cx+half+10*scale,cy,half,heights[7])
-	cy+=heights[7]+spaces[7]
-	place(menu_best,cx,cy,cw,heights[8])
+	place(menu_help,cx,cy,half,heights[8])
+	place(menu_settings,cx+half+10*scale,cy,half,heights[8])
+	cy+=heights[8]+spaces[8]
+	place(menu_best,cx,cy,cw,heights[9])
 func test_menu_layouts():
 	# Actual shared controls are checked at narrow, tall, wide and tablet ratios.
 	var dimensions:Array[Vector2]=[Vector2(720,1280),Vector2(720,1600),Vector2(900,1200),Vector2(1280,720),Vector2(1498,894),Vector2(1600,720),Vector2(1024,768),Vector2(640,360),Vector2(360,640)]
@@ -495,7 +553,7 @@ func test_menu_layouts():
 			if simulate_safe:ins=Vector4(10,54 if sz.y>sz.x else 30,10,25)
 			var area:=Rect2(ins.x,ins.y,sz.x-ins.x-ins.z,sz.y-ins.y-ins.w)
 			layout_menu(area,area.size.y>area.size.x,clampf(minf(sz.x,sz.y)/720.0,.75,2.1))
-			var rows:Array[Control]=[menu_brand,menu_title,menu_sub,menu_pitch,menu_actions[0],menu_actions[1],menu_actions[2],menu_help,menu_best]
+			var rows:Array[Control]=[menu_brand,menu_title,menu_sub,menu_pitch,menu_actions[0],menu_actions[1],menu_actions[2],menu_actions[3],menu_help,menu_best]
 			for i in range(rows.size()):
 				var c:Control=rows[i]
 				assert(c.size.y>=c.get_combined_minimum_size().y,"Menu text height at "+str(sz)+": "+c.text)
@@ -603,6 +661,8 @@ func toggle_quality():
 	world.stretch_shrink=1 if high_detail else 2
 	lounge.set_quality(high_detail);save_settings();show_settings()
 func close_modal():
+	if retro.active and overlay_kind=="settings":
+		retro_pause_panel();return
 	if overlay_kind=="settings" and shift.state=="paused":
 		pause_panel();return
 	overlay.hide();overlay_kind=""
@@ -619,10 +679,15 @@ func resume_shift():
 	shift.state="playing";overlay.hide();overlay_kind=""
 	if is_instance_valid(ambience_player):ambience_player.stream_paused=false
 func show_menu():
+	if is_instance_valid(retro):
+		if retro.active and retro.game.score>retro_best:
+			retro_best=retro.game.score;save_settings()
+		retro.end_run()
 	shift.state="menu";game_hud.hide();world.hide();view.render_target_update_mode=SubViewport.UPDATE_DISABLED;menu.show();venue_picker.hide();overlay.hide();overlay_kind=""
 	play_music("menu");stop_ambience()
-	menu_best.text="PERSONAL BEST  ·  "+str(saved_best)
+	menu_best.text="BEST  "+str(saved_best)+"     /     OG  "+str(retro_best)
 func start_game(mode:String,venue:int=0,carry:bool=false):
+	if is_instance_valid(retro):retro.end_run()
 	shift.start(mode,venue,carry)
 	venue=shift.venue;venue_picker.hide();play_music(ShiftState.VENUES[venue].track);start_ambience()
 	lounge.clear_customers();lounge.set_venue(venue)
@@ -741,6 +806,15 @@ func _process(delta:float):
 		else:toast.hide()
 func _unhandled_key_input(event:InputEvent):
 	if event is InputEventKey and event.pressed and not event.echo:
+		if is_instance_valid(retro) and retro.active:
+			if event.keycode==KEY_ESCAPE:
+				if overlay_kind=="settings":retro_pause_panel()
+				elif overlay_kind=="retro_result":show_menu()
+				elif retro.suspended:resume_retro()
+				else:pause_retro()
+				get_viewport().set_input_as_handled()
+			elif retro.key_event(event):get_viewport().set_input_as_handled()
+			return
 		if event.keycode==KEY_ESCAPE:
 			if shift.state=="playing":pause_shift()
 			elif overlay.visible:close_modal() if overlay_kind!="pause" else resume_shift()
@@ -752,6 +826,14 @@ func _unhandled_key_input(event:InputEvent):
 			if event.keycode in keys:select_lane(keys.find(event.keycode))
 			if event.keycode in recipes:serve_drink(recipes.find(event.keycode))
 func _notification(what:int):
+	if is_instance_valid(retro) and retro.active:
+		if what==NOTIFICATION_APPLICATION_PAUSED and not retro.suspended:pause_retro()
+		if what==NOTIFICATION_WM_GO_BACK_REQUEST:
+			if overlay_kind=="settings":retro_pause_panel()
+			elif retro.game.state=="lost":show_menu()
+			elif retro.suspended:resume_retro()
+			else:pause_retro()
+		return
 	if what==NOTIFICATION_APPLICATION_PAUSED and is_instance_valid(overlay) and shift.state=="playing":pause_shift()
 	if what==NOTIFICATION_WM_GO_BACK_REQUEST and is_instance_valid(overlay):
 		if shift.state=="playing":pause_shift()
@@ -766,6 +848,7 @@ func _load_save():
 	var cfg=ConfigFile.new()
 	if cfg.load("user://bartender-mayhem.cfg")==OK:
 		saved_best=int(cfg.get_value("stats","best",0))
+		retro_best=int(cfg.get_value("stats","retro_best",0))
 		effects_volume=float(cfg.get_value("audio","effects",.8))
 		music_volume=float(cfg.get_value("audio","music",.65))
 		ambience_volume=float(cfg.get_value("audio","ambience",.28))
@@ -773,7 +856,7 @@ func _load_save():
 		high_detail=bool(cfg.get_value("display","high",true))
 func save_settings():
 	var cfg=ConfigFile.new()
-	cfg.set_value("stats","best",saved_best);cfg.set_value("audio","effects",effects_volume);cfg.set_value("display","high",high_detail)
+	cfg.set_value("stats","best",saved_best);cfg.set_value("stats","retro_best",retro_best);cfg.set_value("audio","effects",effects_volume);cfg.set_value("display","high",high_detail)
 	cfg.set_value("audio","music",music_volume);cfg.set_value("audio","ambience",ambience_volume);cfg.set_value("audio","muted",muted)
 	cfg.save("user://bartender-mayhem.cfg")
 func setup_sound():
@@ -787,6 +870,10 @@ func setup_sound():
 	ambience_player=AudioStreamPlayer.new();ambience_player.bus="Ambience";add_child(ambience_player)
 	for key in ["serve","miss","select"]:
 		var p=AudioStreamPlayer.new();p.stream=make_fx(key);p.bus="Effects";add_child(p);players[key]=p
+	for key in ["retro_pour","retro_catch","retro_fail"]:
+		var p=AudioStreamPlayer.new();p.stream=get_track(key,false);p.bus="Effects";p.volume_db=12.0 if key=="retro_pour" else 0.;add_child(p)
+		if p.stream==null:p.stream=make_fx("miss" if key=="retro_fail" else ("serve" if key=="retro_catch" else "select"))
+		players[key]=p
 	apply_audio_mix()
 func apply_audio_mix():
 	for entry in [["Music",music_volume],["Effects",effects_volume],["Ambience",ambience_volume]]:
@@ -798,6 +885,7 @@ func update_mute_button():
 	if is_instance_valid(mute_button):
 		mute_button.text="ON" if muted else "MUTE"
 		mute_button.tooltip_text="Restore sound" if muted else "Mute all audio"
+	if is_instance_valid(retro):retro.set_muted(muted)
 func toggle_mute():
 	muted=not muted;apply_audio_mix();update_mute_button();save_settings()
 func get_track(key:String,loop:bool=true)->AudioStream:
@@ -892,7 +980,62 @@ func run_smoke_test():
 	music_player.stop();ambience_player.stop()
 	await get_tree().process_frame
 	print("PASS: eight live venue cards, distinct 3D architecture, soundtrack selection, audio mute.")
+	test_retro()
+
 	assert(safe_insets(Vector2(720,1280)).y>=64 if "--safe-preview" in OS.get_cmdline_user_args() else true)
 	show_menu()
 	print("PASS: Godot scene, safe areas, customer arrivals, station/drink button signals, order meters, scoring, venue transition, settings, and pause.")
+	music_player.stop();music_player.stream=null
+	ambience_player.stop();ambience_player.stream=null
+	for p in players.values():p.stop();p.stream=null
+	track_streams.clear()
+	await get_tree().create_timer(.3).timeout
 	get_tree().quit()
+
+func test_retro():
+	show_menu()
+	menu_actions[3].pressed.emit()
+	assert(retro.active and retro.visible and shift.state=="retro")
+	assert(music_key=="retro" and music_player.stream!=null and music_player.stream.loop)
+	var r:RetroRushState=retro.game
+	var layouts:Array[Vector2]=[Vector2(360,640),Vector2(720,1280),Vector2(640,360),Vector2(1280,720),Vector2(1536,709)]
+	for sz in layouts:
+		var area=Rect2(8,30,sz.x-16,sz.y-50)
+		retro.layout_in(area,sz)
+		for c in [retro.header,retro.footer,retro.board]:
+			assert(area.encloses(c.get_rect()),"OG bounds at "+str(sz))
+		var bounds=Rect2(Vector2.ZERO,retro.footer.size)
+		for c in [retro.up_button,retro.down_button,retro.pour_button]:
+			assert(bounds.grow(.1).encloses(c.get_rect()),"OG button bounds "+str(sz)+" button="+str(c.text)+" bounds="+str(bounds)+" rect="+str(c.get_rect()))
+	layout()
+	r.guests.clear();r.cups.clear();r.returns.clear();r.departing.clear()
+	r.spawn_guest(0,.48);r.spawn_timer=99;r.to_spawn=8
+	retro.select(0)
+	retro.down_button.pressed.emit();assert(r.selected==1)
+	retro.up_button.pressed.emit();assert(r.selected==0)
+	retro.pour_button.pressed.emit()
+	assert(r.cups.size()==1)
+	for i in range(8):r.tick(.12)
+	assert(r.served==1 and r.score>0 and r.cups.is_empty())
+	for i in range(26):r.tick(.12)
+	assert(r.caught==1 and r.strikes==0)
+	var awarded:int=r.score
+	retro.select(2);r.returns.append({"lane":1,"x":.02,"tip":false})
+	for i in range(4):r.tick(.15)
+	assert(r.strikes==1 and r.score==awarded)
+	r.guests.clear();r.returns.clear();r.departing.clear();r.cups.clear();r.to_spawn=0
+	r.tick(.05);assert(r.state=="between")
+	for i in range(11):r.tick(.2)
+	assert(r.wave==2 and r.state=="playing")
+	retro.pause_button.pressed.emit();assert(retro.suspended and overlay_kind=="retro_pause")
+	show_settings();close_modal();assert(overlay_kind=="retro_pause")
+	resume_retro();assert(not retro.suspended)
+	var before:bool=muted
+	retro.mute_button.pressed.emit();assert(muted!=before)
+	retro.mute_button.pressed.emit();assert(muted==before)
+	for i in range(4):r.fail("test")
+	retro.consume_events();assert(r.state=="lost" and overlay_kind=="retro_result")
+	show_menu();assert(not retro.visible and menu.visible and shift.state=="menu")
+	start_game("practice",0);assert(not retro.active and shift.state=="playing")
+	show_menu()
+	print("PASS: OG menu, original independent lane game, sliding service, empty catch, misses, wave, pause, mute, result, and return to modern mode.")
