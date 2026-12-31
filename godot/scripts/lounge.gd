@@ -11,7 +11,6 @@ var station_groups:Array[Node3D]=[]
 var column_groups:Array[Node3D]=[]
 var frame_size:Vector2=Vector2(1280,500)
 var framed_width:float=11.7
-const PATRONS=["res://assets/patron0.webp","res://assets/patron1.webp","res://assets/patron2.webp","res://assets/patron3.webp"]
 var camera:Camera3D
 var architecture:Node3D
 var customers:Node3D
@@ -26,7 +25,8 @@ var clock:float=0.0
 var accent:Color=Color("#5af2d2")
 var quality:bool=true
 var shadow_mat:StandardMaterial3D
-var patron_textures:Array[Texture2D]=[]
+var actor_mats:Dictionary={}
+var actor_meshes:Dictionary={}
 func _ready():
 	ambient=WorldEnvironment.new()
 	var env=Environment.new()
@@ -56,8 +56,6 @@ func _ready():
 	add_child(camera)
 	shadow_mat=material(Color(0.015,0.02,0.031,0.38),0.99,0.0)
 	shadow_mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-	for file in PATRONS:
-		patron_textures.append(load(file) if ResourceLoader.exists(file) else null)
 	customers=Node3D.new()
 	add_child(customers)
 	set_venue(0)
@@ -253,26 +251,118 @@ func clear_customers():
 	for a in actors.values():
 		if is_instance_valid(a):a.queue_free()
 	actors.clear()
+# Original dressed, volumetric patrons share the venue lighting and cast shadows.
+# Reuse primitive meshes and material resources across all animated characters.
+func actor_mat(color:Color,rough:float=.74,metal:float=0.)->StandardMaterial3D:
+	var k:String=str(color)+":"+str(rough)+":"+str(metal)
+	if not actor_mats.has(k):actor_mats[k]=material(color,rough,metal)
+	return actor_mats[k]
+func actor_shape(parent:Node3D,kind:String,pos:Vector3,dim:Vector3,mat:Material,rot:Vector3=Vector3.ZERO)->MeshInstance3D:
+	if not actor_meshes.has(kind):
+		var mesh:PrimitiveMesh
+		match kind:
+			"ball":
+				var m:=SphereMesh.new();m.radius=.5;m.height=1.;m.radial_segments=16;m.rings=8;mesh=m
+			"capsule":
+				var m:=CapsuleMesh.new();m.radius=.34;m.height=1.;m.radial_segments=16;m.rings=6;mesh=m
+			"taper":
+				var m:=CylinderMesh.new();m.top_radius=.44;m.bottom_radius=.5;m.height=1.;m.radial_segments=14;mesh=m
+			_:
+				var m:=BoxMesh.new();m.size=Vector3.ONE;mesh=m
+		actor_meshes[kind]=mesh
+	var item:=MeshInstance3D.new()
+	item.mesh=actor_meshes[kind];item.material_override=mat
+	item.position=pos;item.scale=dim;item.rotation=rot
+	parent.add_child(item);return item
+func pivot(parent:Node3D,label:String,pos:Vector3)->Node3D:
+	var item:=Node3D.new();item.name=label;item.position=pos;parent.add_child(item);return item
 func make_patron(c:Dictionary)->Node3D:
-	var person=Node3D.new();customers.add_child(person)
-	var shadow=cylinder(person,Vector3(0,.017,0),.42,.42,.014,shadow_mat,24)
+	var person:=Node3D.new();person.name="Patron3D";customers.add_child(person)
+	var shadow=cylinder(person,Vector3(0,.017,0),.38,.38,.014,shadow_mat,24)
 	shadow.scale.z=.72;shadow.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var tex:Texture2D=patron_textures[int(c.patron)]
-	if tex!=null:
-		var sprite=Sprite3D.new()
-		sprite.name="PatronArtwork";sprite.texture=tex;sprite.pixel_size=2.55/float(tex.get_height());sprite.position.y=1.28
-		sprite.billboard=BaseMaterial3D.BILLBOARD_FIXED_Y
-		sprite.alpha_cut=SpriteBase3D.ALPHA_CUT_DISCARD
-		sprite.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-		sprite.shaded=false;sprite.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		person.add_child(sprite)
-	else:
-		var shirt=material(ShiftState.DRINKS[int(c.drink)].color.darkened(.35),.76)
-		var skin=material(Color("#b67a56"),.75)
-		ball(person,Vector3(0,1.5,0),Vector3(.8,1.0,.55),shirt)
-		ball(person,Vector3(0,2.13,0),Vector3(.53,.65,.52),skin)
-		for sign in [-1,1]:
-			cylinder(person,Vector3(sign*.16,.47,0),.12,.12,.91,material(Color("#232934")))
+	var type:int=int(c.patron)
+	var skin_color:Color=[Color("#d3a182"),Color("#83563c"),Color("#e1b99a"),Color("#ad7a57")][type]
+	var skin:=actor_mat(skin_color,.70)
+	var skin_dark:=actor_mat(skin_color.darkened(.18),.76)
+	var hair:=actor_mat([Color("#36241e"),Color("#211c1c"),Color("#8a6240"),Color("#55312a")][type],.82)
+	var outer_color:Color
+	match theme_index:
+		0:outer_color=[Color("#6e4632"),Color("#36474a"),Color("#9b7754"),Color("#804942")][type]
+		1:outer_color=[Color("#405f54"),Color("#4a3c35"),Color("#7e6754"),Color("#5c4f65")][type]
+		2:outer_color=[Color("#3b6e74"),Color("#813841"),Color("#d0ae7b"),Color("#455766")][type]
+		3:outer_color=[Color("#358078"),Color("#a85d4b"),Color("#d2ad68"),Color("#5c7ca0")][type]
+		4:outer_color=[Color("#252c34"),Color("#41484b"),Color("#6a5140"),Color("#563d47")][type]
+		5:outer_color=[Color("#56528b"),Color("#303d59"),Color("#ad5989"),Color("#43768a")][type]
+		6:outer_color=[Color("#52677d"),Color("#355565"),Color("#746a91"),Color("#77969c")][type]
+		_:outer_color=[Color("#426283"),Color("#564a3e"),Color("#a67557"),Color("#467361")][type]
+	var cloth:=actor_mat(outer_color,.78)
+	var folds:=actor_mat(outer_color.darkened(.19),.86)
+	var seam:=actor_mat(outer_color.lightened(.12),.79)
+	var under:=actor_mat([Color("#e6d5b8"),Color("#bac1c2"),Color("#d3d6ce"),Color("#b7a89c")][type],.82)
+	var pants:=actor_mat([Color("#303a41"),Color("#36332f"),Color("#4d5052"),Color("#2c3a4b")][type],.9)
+	var shoe:=actor_mat(Color("#22262a"),.59)
+	var eye:=actor_mat(Color("#272328"),.65)
+	var white:=actor_mat(Color("#e1dacf"),.6)
+	var trim:=actor_mat(Color("#b2a289"),.38,.5)
+	var body:=pivot(person,"Body",Vector3.ZERO)
+	var broad:float=[1.07,1.13,.91,.97][type]
+	# Layered jacket/torso with anatomical silhouette, rounded shoulders and neck.
+	actor_shape(body,"ball",Vector3(0,1.05,0),Vector3(.55*broad,.41,.36),pants)
+	actor_shape(body,"ball",Vector3(0,1.38,0),Vector3(.66*broad,.79,.37),cloth)
+	actor_shape(body,"ball",Vector3(0,1.61,.004),Vector3(.74*broad,.38,.37),cloth)
+	actor_shape(body,"ball",Vector3(0,1.42,.178),Vector3(.32*broad,.58,.065),under)
+	for side in [-1.,1.]:
+		actor_shape(body,"taper",Vector3(side*.16*broad,1.51,.18),Vector3(.19,.44,.06),folds,Vector3(0,0,-side*.29))
+		actor_shape(body,"ball",Vector3(side*.24*broad,1.24,.15),Vector3(.17,.15,.06),seam)
+	actor_shape(body,"taper",Vector3(0,1.806,0),Vector3(.20,.20,.19),skin)
+	actor_shape(body,"ball",Vector3(0,1.09,.184),Vector3(.48,.065,.06),shoe)
+	actor_shape(body,"box",Vector3(0,1.09,.221),Vector3(.092,.050,.018),trim)
+	for button_y in [1.24,1.39,1.54]:
+		actor_shape(body,"ball",Vector3(.04,button_y,.219),Vector3(.031,.031,.022),trim)
+	# The head is modeled, not a billboard: face, cheek/jaw, ears, hair, eyes.
+	var head:=pivot(body,"Head",Vector3(0,1.88,0))
+	actor_shape(head,"ball",Vector3(0,.19,0),Vector3(.375,.485,.365),skin)
+	actor_shape(head,"ball",Vector3(0,.085,.025),Vector3(.31,.215,.315),skin)
+	for side in [-1.,1.]:
+		actor_shape(head,"ball",Vector3(side*.177,.16,.006),Vector3(.08,.13,.11),skin_dark)
+		actor_shape(head,"ball",Vector3(side*.074,.221,.168),Vector3(.079,.047,.025),white)
+		actor_shape(head,"ball",Vector3(side*.071,.22,.180),Vector3(.030,.031,.019),eye)
+		actor_shape(head,"ball",Vector3(side*.074,.259,.163),Vector3(.092,.023,.027),hair,Vector3(0,0,side*.11))
+	actor_shape(head,"ball",Vector3(0,.159,.18),Vector3(.065,.10,.094),skin)
+	actor_shape(head,"ball",Vector3(0,.093,.173),Vector3(.103,.018,.030),skin_dark)
+	actor_shape(head,"ball",Vector3(0,.35,-.017),Vector3(.398,.232,.371),hair)
+	actor_shape(head,"ball",Vector3(-.104,.30,.015),Vector3(.201,.22,.357),hair,Vector3(0,0,-.38))
+	if type in [2,3]:
+		actor_shape(head,"ball",Vector3(.129,.15,-.075),Vector3(.135,.38,.26),hair)
+		actor_shape(head,"ball",Vector3(-.126,.13,-.075),Vector3(.135,.40,.28),hair)
+	elif type==1:
+		actor_shape(head,"ball",Vector3(0,.075,-.02),Vector3(.325,.16,.31),hair)
+	# Venue-specific accessories harmonize with the architecture and lighting.
+	if theme_index==0 and type in [0,2]:
+		actor_shape(head,"ball",Vector3(0,.416,0),Vector3(.68,.066,.52),folds)
+		actor_shape(head,"taper",Vector3(0,.49,0),Vector3(.41,.18,.35),cloth)
+		actor_shape(head,"ball",Vector3(0,.433,0),Vector3(.43,.032,.37),shoe)
+	elif theme_index==6:
+		actor_shape(head,"ball",Vector3(0,.247,.176),Vector3(.32,.13,.075),actor_mat(Color("#355d69"),.21,.28))
+		actor_shape(head,"ball",Vector3(0,.26,.213),Vector3(.25,.022,.012),actor_mat(accent,.33,.3))
+	elif theme_index==7:
+		actor_shape(head,"taper",Vector3(0,.415,0),Vector3(.44,.12,.36),folds)
+		actor_shape(head,"ball",Vector3(0,.36,.025),Vector3(.54,.052,.42),cloth)
+	# Articulated limbs have separate pivots; walk motion is handled in sync().
+	for side in [-1.,1.]:
+		var tag:String="L" if side<0. else "R"
+		var leg:=pivot(body,"Leg"+tag,Vector3(side*.15*broad,1.02,0))
+		actor_shape(leg,"capsule",Vector3(0,-.23,0),Vector3(.25,.60,.27),pants)
+		actor_shape(leg,"capsule",Vector3(0,-.65,0),Vector3(.21,.57,.22),pants)
+		actor_shape(leg,"ball",Vector3(0,-.90,.062),Vector3(.245,.17,.36),shoe)
+		actor_shape(leg,"ball",Vector3(0,-.954,.063),Vector3(.25,.06,.37),folds)
+		var arm:=pivot(body,"Arm"+tag,Vector3(side*.35*broad,1.62,0))
+		arm.rotation.z=side*.11
+		actor_shape(arm,"capsule",Vector3(0,-.16,0),Vector3(.25,.47,.25),cloth)
+		var fore:=pivot(arm,"Forearm",Vector3(0,-.34,0))
+		actor_shape(fore,"capsule",Vector3(0,-.16,.014),Vector3(.19,.43,.20),cloth)
+		actor_shape(fore,"ball",Vector3(0,-.34,.016),Vector3(.145,.20,.14),skin)
+		actor_shape(fore,"ball",Vector3(side*.06,-.31,.035),Vector3(.07,.10,.075),skin_dark)
 	return person
 func sync(shift:ShiftState,dt:float):
 	clock+=dt
@@ -285,12 +375,18 @@ func sync(shift:ShiftState,dt:float):
 			live[id]=true
 			if not actors.has(id):actors[id]=make_patron(c)
 			var person:Node3D=actors[id]
-			var walk:float=0.0 if c.ready else sin(clock*10.5+float(id))*0.026
-			person.position=Vector3(x+(float(n%2)*0.14),walk,c.pos)
+			var moving:bool=not c.ready and float(c.pos)<1.0-float(n)*1.65-.03
+			var stride:float=sin(clock*10.5+float(id)) if moving else 0.
+			person.position=Vector3(x+(float(n%2)*0.14),absf(stride)*.024,c.pos)
 			person.scale=Vector3.ONE
-			if person.has_node("PatronArtwork"):
-				var s:Sprite3D=person.get_node("PatronArtwork")
-				s.modulate=Color(1.0,1.0,1.0,1.0) if n==0 else Color(.79,.85,.90,1.0)
+			var body:Node3D=person.get_node("Body")
+			body.rotation.y=sin(clock*.9+id)*.06 if c.ready else 0.
+			body.get_node("LegL").rotation.x=stride*.29
+			body.get_node("LegR").rotation.x=-stride*.29
+			body.get_node("ArmL").rotation.x=-stride*.22-.05
+			body.get_node("ArmR").rotation.x=stride*.22-.05
+			body.get_node("Head").rotation.y=sin(clock*1.2+id)*.09
+			body.get_node("ArmR/Forearm").rotation.x=-.11 if moving else -.28+sin(clock*2.1+id)*.09
 		if lane<station_mats.size():
 			var color:Color=accent if lane==shift.selected else accent.darkened(.65)
 			station_mats[lane].albedo_color=color

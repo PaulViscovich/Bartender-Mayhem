@@ -117,8 +117,10 @@ func _ready():
 			start_retro()
 			retro.simulate=true
 			retro.game.select_lane(1)
-			retro.game.launch()
+			retro.game.begin_pour()
 			for _i in range(4):retro.game.tick(.12)
+			retro.game.release_pour()
+			for _i in range(3):retro.game.tick(.12)
 			retro.refresh()
 		elif "--venue-picker-preview" in args:show_venues("career")
 		elif "--settings-preview" in args:show_settings()
@@ -316,9 +318,10 @@ func start_retro():
 func pause_retro():
 	if not retro.active or retro.game.state=="lost":return
 	retro.suspended=true
+	retro.cancel_controls()
 	retro_pause_panel()
 func retro_pause_panel():
-	modal_start("retro_pause","OG ARCADE PAUSED","Slide drinks toward customers. Switch lanes to catch returning empty glasses.")
+	modal_start("retro_pause","OG ARCADE PAUSED","Hold pour until full and release. Walk along your counter to catch empties and pick up tips.")
 	modal_button("RESUME",resume_retro,true)
 	modal_button("SETTINGS",show_settings)
 	modal_button("MAIN MENU",show_menu);layout_modal()
@@ -805,6 +808,9 @@ func _process(delta:float):
 		if toast_time>0:toast_time-=delta
 		else:toast.hide()
 func _unhandled_key_input(event:InputEvent):
+	if event is InputEventKey and not event.pressed and is_instance_valid(retro) and retro.active:
+		if retro.key_event(event):get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if is_instance_valid(retro) and retro.active:
 			if event.keycode==KEY_ESCAPE:
@@ -941,6 +947,11 @@ func run_smoke_test():
 		shift.tick(.2);lounge.sync(shift,.2);refresh()
 	assert(shift.remaining<73.0)
 	assert(shift.queues[0][0].ready)
+	assert(lounge.actors.size()>=3)
+	for person in lounge.actors.values():
+		assert(person.has_node("Body/Head") and person.has_node("Body/ArmL") and person.has_node("Body/LegR"))
+		assert(person.find_children("*","Sprite3D",true,false).is_empty(),"Patron must be real 3D geometry")
+		assert(person.find_children("*","MeshInstance3D",true,false).size()>20)
 	# Confirm real interactive card signals, including the newly separated text.
 	for i in range(3):
 		if not drink_bubbles[i].visible:continue
@@ -1006,7 +1017,7 @@ func test_retro():
 		# Call the actual draw geometry path even in headless CI. Previously
 		# a runtime typed-array assignment prevented the lane end from resetting.
 		retro.board.prepare_geometry()
-		for lane in range(3):
+		for lane in range(RetroRushState.LANES):
 			var board:RetroBoard=retro.board
 			var left:Vector2=board.rail_point(lane,.98)
 			var right:Vector2=board.rail_point(lane,.055)
@@ -1022,24 +1033,56 @@ func test_retro():
 		for c in [retro.header,retro.footer,retro.board]:
 			assert(area.encloses(c.get_rect()),"OG bounds at "+str(sz))
 		var bounds=Rect2(Vector2.ZERO,retro.footer.size)
-		for c in [retro.up_button,retro.down_button,retro.pour_button]:
+		for c in [retro.up_button,retro.down_button,retro.left_button,retro.right_button,retro.pour_button]:
 			assert(bounds.grow(.1).encloses(c.get_rect()),"OG button bounds "+str(sz)+" button="+str(c.text)+" bounds="+str(bounds)+" rect="+str(c.get_rect()))
 	layout()
-	r.guests.clear();r.cups.clear();r.returns.clear();r.departing.clear()
-	r.spawn_guest(0,.48);r.spawn_timer=99;r.to_spawn=8
+	r.guests.clear();r.cups.clear();r.returns.clear();r.departing.clear();r.tips.clear()
+	r.spawn_guest(0,.30);r.spawn_timer=99;r.to_spawn=8
 	retro.select(0)
-	retro.down_button.pressed.emit();assert(r.selected==1)
-	retro.up_button.pressed.emit();assert(r.selected==0)
-	retro.pour_button.pressed.emit()
-	assert(r.cups.size()==1)
-	for i in range(8):r.tick(.12)
-	assert(r.served==1 and r.score>0 and r.cups.is_empty())
-	for i in range(26):r.tick(.12)
+	retro.up_button.pressed.emit();assert(r.selected==3)
+	retro.down_button.pressed.emit();assert(r.selected==0)
+	# Partial pour cannot launch.
+	retro.pour_button.button_down.emit()
+	r.tick(.1)
+	retro.pour_button.button_up.emit();assert(r.cups.is_empty())
+	# Actual hold and release, pushback, drinking, empty return.
+	retro.pour_button.button_down.emit()
+	for i in range(4):r.tick(.11)
+	assert(r.fill>=.999)
+	retro.pour_button.button_up.emit();assert(r.cups.size()==1)
+	for i in range(7):r.tick(.12)
+	assert(r.served==1 and r.score>0 and r.cups.is_empty() and r.guests.size()==1)
+	assert(r.guests[0].x>.30 and r.guests[0].phase=="drink")
+	for i in range(10):r.tick(.12)
+	assert(r.returns.size()==1 and r.guests[0].phase=="walk")
+	# Walk away from tap for an early catch; return prevents pouring away from tap.
+	retro.left_button.button_down.emit()
+	for i in range(5):r.tick(.10)
+	retro.left_button.button_up.emit()
+	assert(r.player_pos>.25 and r.walk_dir==0)
+	retro.pour_button.button_down.emit();assert(not r.pouring)
+	for i in range(12):r.tick(.10)
 	assert(r.caught==1 and r.strikes==0)
+	r.tips.append({"lane":0,"x":r.player_pos,"ttl":4.})
+	r.tick(.05);assert(r.relax_time>0. and r.tips.is_empty())
+	# Snap to tap and clear a customer already near the entrance.
+	retro.select(1);assert(r.player_pos==0.)
+	r.guests.clear();r.returns.clear();r.cups.clear()
+	r.spawn_guest(1,.90)
+	retro.pour_button.button_down.emit()
+	for i in range(4):r.tick(.11)
+	retro.pour_button.button_up.emit()
+	for i in range(14):r.tick(.12)
+	assert(r.cleared==1 and r.guests.is_empty())
 	var awarded:int=r.score
 	retro.select(2);r.returns.append({"lane":1,"x":.02,"tip":false})
 	for i in range(4):r.tick(.15)
 	assert(r.strikes==1 and r.score==awarded)
+	# All three independent failure conditions.
+	r.spawn_guest(0,.09);r.tick(.1);assert(r.strikes==2)
+	r.cups.append({"lane":3,"x":1.02});r.tick(.1);assert(r.strikes==3)
+	var previous_lives:int=r.lives()
+	r.award(12000);assert(r.lives()==previous_lives+1)
 	r.guests.clear();r.returns.clear();r.departing.clear();r.cups.clear();r.to_spawn=0
 	r.tick(.05);assert(r.state=="between")
 	for i in range(11):r.tick(.2)
@@ -1061,16 +1104,16 @@ func test_retro():
 	var old_speed:float=r.stage_speed()
 	assert(r.room_index()==3 and r.next_room_index()==0)
 	r.wave=14;r.start_wave()
-	assert(r.room_index()==0 and r.stage_index()==0 and r.loop_index()==1 and r.stage_speed()>.065 and old_speed>.065)
+	assert(r.room_index()==0 and r.stage_index()==0 and r.loop_index()==1 and r.stage_speed()>.052 and old_speed>.065)
 	retro.pause_button.pressed.emit();assert(retro.suspended and overlay_kind=="retro_pause")
 	show_settings();close_modal();assert(overlay_kind=="retro_pause")
 	resume_retro();assert(not retro.suspended)
 	var before:bool=muted
 	retro.mute_button.pressed.emit();assert(muted!=before)
 	retro.mute_button.pressed.emit();assert(muted==before)
-	for i in range(4):r.fail("test")
+	for i in range(r.lives()):r.fail("test")
 	retro.consume_events();assert(r.state=="lost" and overlay_kind=="retro_result")
 	show_menu();assert(not retro.visible and menu.visible and shift.state=="menu")
 	start_game("practice",0);assert(not retro.active and shift.state=="playing")
 	show_menu()
-	print("PASS: OG menu, original independent lane game, sliding service, empty catch, misses, wave, pause, mute, result, and return to modern mode.")
+	print("PASS: OG menu, four counters, hold/release, pushback and drinking, early catch, tip cooldown, all failure conditions, extra life, stage, pause, mute, result, and return to modern mode.")

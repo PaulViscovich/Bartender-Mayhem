@@ -18,6 +18,8 @@ var pause_button:Button
 var up_button:Button
 var down_button:Button
 var pour_button:Button
+var left_button:Button
+var right_button:Button
 var best_label:Label
 var suspended:bool=false
 var high_score:int=0
@@ -62,7 +64,12 @@ func _ready():
 	board.lane_tapped.connect(select)
 	up_button=new_button("▲  UP",func():move(-1));footer.add_child(up_button)
 	down_button=new_button("▼  DOWN",func():move(1));footer.add_child(down_button)
-	pour_button=new_button("POUR  /  SERVE",pour,true);footer.add_child(pour_button)
+	left_button=new_button("◀  WALK",func():pass);footer.add_child(left_button)
+	right_button=new_button("TAP  ▶",func():pass);footer.add_child(right_button)
+	left_button.button_down.connect(func():walk(1));left_button.button_up.connect(func():stop_walk(1))
+	right_button.button_down.connect(func():walk(-1));right_button.button_up.connect(func():stop_walk(-1))
+	pour_button=new_button("HOLD TO POUR",func():pass,true);footer.add_child(pour_button)
+	pour_button.button_down.connect(pour_start);pour_button.button_up.connect(pour_release)
 	hide()
 func at(c:Control,r:Rect2):
 	c.position=r.position;c.size=r.size
@@ -79,7 +86,7 @@ func layout_in(area:Rect2,whole:Vector2):
 	var u:float=clampf(minf(w,h)/640.,.55,1.75)
 	var pad:float=maxf(5.,8.*u)
 	var hh:float=maxf(48.,(86. if portrait else 63.)*u)
-	var fh:float=maxf(58.,(94. if portrait else 78.)*u)
+	var fh:float=maxf(104. if portrait else 58.,(150. if portrait else 78.)*u)
 	hh=minf(hh,h*.22);fh=minf(fh,h*.24)
 	at(header,Rect2(area.position,Vector2(w,hh)))
 	at(footer,Rect2(area.position+Vector2(0,h-fh),Vector2(w,fh)))
@@ -101,25 +108,44 @@ func layout_in(area:Rect2,whole:Vector2):
 		for i in range(5):
 			var l:Label=[title_label,score_label,wave_label,life_label,best_label][i]
 			l.show();fit(l,19.*u,col);at(l,Rect2(pad+i*col,0,col,hh))
-	var usable:float=w-4*pad
-	var cw:float=usable*.23
-	var pw:float=usable-2*cw
-	for item in [[up_button,pad,cw],[down_button,2*pad+cw,cw],[pour_button,3*pad+2*cw,pw]]:
-		var b:Button=item[0];fit(b,22*u,item[2]);at(b,Rect2(item[1],pad,item[2],fh-2*pad))
+	var buttons:Array[Button]=[up_button,down_button,left_button,right_button]
+	if portrait:
+		var cw:float=(w-5*pad)/4.
+		var rh:float=(fh-3*pad)*.5
+		for i in range(4):
+			fit(buttons[i],19*u,cw);at(buttons[i],Rect2(pad+i*(cw+pad),pad,cw,rh))
+		fit(pour_button,22*u,w-2*pad);at(pour_button,Rect2(pad,pad*2+rh,w-2*pad,rh))
+	else:
+		var usable:float=w-6*pad
+		var cw:float=usable*.1575
+		var pw:float=usable-4*cw
+		for i in range(4):
+			fit(buttons[i],20*u,cw);at(buttons[i],Rect2(pad+i*(cw+pad),pad,cw,fh-2*pad))
+		fit(pour_button,22*u,pw);at(pour_button,Rect2(5*pad+4*cw,pad,pw,fh-2*pad))
 	board.queue_redraw()
 func start_run(best:int):
 	game.reset();high_score=best;active=true;suspended=false;show();refresh()
 func end_run():
-	active=false;suspended=false;hide()
+	active=false;suspended=false;game.cancel_controls();hide()
 func select(lane:int):
 	if suspended or not active:return
 	game.select_lane(lane);board.queue_redraw()
 func move(delta:int):
 	if suspended or not active:return
 	game.move_lane(delta);board.queue_redraw()
-func pour():
+func walk(direction:int):
 	if suspended or not active:return
-	game.launch();consume_events();board.queue_redraw()
+	game.set_walk(direction)
+func stop_walk(direction:int):
+	if game.walk_dir==direction:game.set_walk(0)
+func pour_start():
+	if suspended or not active:return
+	game.begin_pour();board.queue_redraw()
+func pour_release():
+	if suspended or not active:return
+	game.release_pour();consume_events();refresh()
+func cancel_controls():
+	game.cancel_controls();refresh()
 func set_muted(value:bool):
 	muted=value
 	if is_instance_valid(mute_button):mute_button.text="ON" if value else "MUTE"
@@ -136,7 +162,8 @@ func consume_events():
 		suspended=true;game_ended.emit(game.score)
 func refresh():
 	score_label.text="SCORE  %06d"%game.score
-	life_label.text="LIVES  "+str(maxi(0,RetroRushState.MAX_STRIKES-game.strikes))
+	life_label.text="LIVES  "+str(game.lives())
+	pour_button.text="RELEASE TO SERVE" if game.pouring and game.fill>=.999 else ("FILLING  %d%%"%int(game.fill*100) if game.pouring else "HOLD TO POUR")
 	wave_label.text="BONUS" if game.state in ["bonus","bonus_clear"] else "STAGE  "+str(game.wave)
 	best_label.text="BEST  %06d"%maxi(high_score,game.score)
 	board.queue_redraw()
@@ -144,13 +171,24 @@ func _process(delta:float):
 	if not active or suspended or simulate:return
 	game.tick(delta);consume_events();refresh()
 func key_event(event:InputEventKey)->bool:
-	if not active or suspended or not event.pressed or event.echo:return false
+	if not active or suspended:return false
+	if event.keycode in [KEY_LEFT,KEY_A,KEY_RIGHT,KEY_D]:
+		var dir:int=1 if event.keycode in [KEY_LEFT,KEY_A] else -1
+		if event.pressed:walk(dir)
+		else:stop_walk(dir)
+		return true
+	if event.keycode in [KEY_SPACE,KEY_ENTER]:
+		if not event.echo:
+			if event.pressed:pour_start()
+			else:pour_release()
+		return true
+	if not event.pressed or event.echo:return false
 	match event.keycode:
 		KEY_UP,KEY_W:move(-1)
 		KEY_DOWN,KEY_S:move(1)
-		KEY_SPACE,KEY_ENTER:pour()
 		KEY_1:select(0)
 		KEY_2:select(1)
 		KEY_3:select(2)
+		KEY_4:select(3)
 		_:return false
 	return true
