@@ -777,6 +777,9 @@ func save_settings():
 	cfg.set_value("audio","music",music_volume);cfg.set_value("audio","ambience",ambience_volume);cfg.set_value("audio","muted",muted)
 	cfg.save("user://bartender-mayhem.cfg")
 func setup_sound():
+	var limiter:=AudioEffectLimiter.new()
+	limiter.ceiling_db=-1.0
+	AudioServer.add_bus_effect(0,limiter)
 	for name in ["Music","Effects","Ambience"]:
 		if AudioServer.get_bus_index(name)<0:
 			AudioServer.add_bus();AudioServer.set_bus_name(AudioServer.bus_count-1,name)
@@ -815,7 +818,7 @@ func play_music(key:String):
 func start_ambience():
 	var stream:AudioStream=get_track("ambience")
 	if stream==null:return
-	ambience_player.stream=stream;ambience_player.stream_paused=false;ambience_player.volume_db=-7;ambience_player.play()
+	ambience_player.stream=stream;ambience_player.stream_paused=false;ambience_player.volume_db=10;ambience_player.play()
 func stop_ambience():
 	if is_instance_valid(ambience_player):ambience_player.stop()
 func make_fx(kind:String)->AudioStreamWAV:
