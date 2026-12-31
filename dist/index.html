@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#090c15"><meta name="description" content="Last Call — an original, fast-paced 3D mixology arcade game from PAVSoftworks."><title>Last Call — Bartender Mayhem</title><link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="style.css"></head>
+<body><main id="game">
+<canvas id="scene" aria-label="3D cocktail bar"></canvas><div class="vignette"></div>
+<section class="home" id="home">
+<div class="hero-art"></div><div class="home-shade"></div><div class="home-content">
+<div class="brand"><span class="brand-mark">P</span> PAVSOFTWORKS <span class="brand-line"></span> ARCADE</div>
+<div class="kicker">THE NIGHT IS JUST GETTING STARTED</div>
+<h1>LAST<span>CALL</span><i>!</i></h1><div class="subtitle">BARTENDER MAYHEM</div>
+<p class="pitch">Three stations. One bartender. Zero room for mistakes.</p>
+<div class="menu"><button id="career" class="primary"><b>CAREER</b><small>Work the city's wildest bars</small><span>▶</span></button><button id="endless"><b>ENDLESS RUSH</b><small>Beat your personal best</small><span>▶</span></button><button id="practice"><b>PRACTICE</b><small>Get behind the bar</small><span>▶</span></button></div>
+<div class="home-bottom"><button id="help">HOW TO PLAY</button><button id="settings">AUDIO & DISPLAY</button><span>© PAVSoftworks</span></div>
+</div><div class="home-right"><div class="live-label"><span></span> OPEN FOR SERVICE</div><div class="record"><small>PERSONAL BEST</small><b id="best">0</b></div></div>
+</section>
+<section id="play" class="play hidden">
+<header class="hud"><div class="venue"><div class="mini-logo">LC!</div><div><small id="modeLabel">CAREER</small><b id="venueName">The Copper Room</b></div></div><div class="hud-stat"><small>SCORE</small><b id="score">000000</b></div><div class="hud-stat"><small>SHIFT</small><b id="timer">01:15</b></div><div class="hud-stat combo-stat"><small>COMBO</small><b id="combo">×1</b></div><div class="hud-stat"><small>MISSES</small><b id="strikes">○ ○ ○</b></div><button id="pause" class="round" aria-label="Pause">Ⅱ</button></header>
+<div id="toast" class="toast"></div><div class="world"><div id="laneLabels"></div><div id="floaters"></div><div class="tip-tip" id="hint">Choose a station, then match the drink order.</div></div>
+<div class="console"><div class="station-picker" id="stations"></div><div class="recipe-heading"><span>PREPARE ORDER</span><span class="keyboard">Keyboard: 1–3 station · Q W E R drinks</span></div>
+<div class="recipes" id="recipes"></div></div></section>
+<div id="modal" class="overlay hidden"><article class="panel" id="modalContent"></article></div>
+</main><script src="game.js"></script></body></html>
