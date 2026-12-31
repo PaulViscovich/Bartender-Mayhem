@@ -1,4 +1,4 @@
-# Last Call: Bartender Mayhem · v0.4.4
+# Last Call: Bartender Mayhem · v0.4.5
 PAVSoftworks original fast-paced cocktail-service arcade game for Android and web, built in Godot 4.8.
 
 ## Eight venues, each with a distinct original soundtrack
@@ -12,10 +12,10 @@ Choose any venue in Career, Endless Rush or Practice. Completing a career shift 
 - Space Cantina — futuristic synthwave
 - Oktoberfest — fast Bavarian party music
 
-Each venue has its own modeled architecture, shelving, décor, materials, lighting, service counter details, music and serving effect. Background photo walls have been replaced by real 3D geometry and batched meshes. Patrons are original articulated 3D characters with venue-specific clothes, facial geometry, walking animations and lighting that matches the modeled environment.
+Each venue has its own original photoreal-rendered backbar architecture, two matching natural-proportion patron designs, physically modeled foreground counters, floor, props, materials, lighting, music and serving effects. The hybrid 2.5D/3D presentation preserves real spatial queue movement, depth and counter occlusion without the previous toy-like primitive character meshes.
 
 ## OG Arcade
-A separate original retro-action mode, with four angled serving counters in perspective, bartender serving from the right, customers entering from the left, original shaded 32×40 pixel sprites, hold/release pouring, animated customer pushback and drink states, active counter movement, early empty-glass catches, collectible tips with a brief crowd cooldown, and four starting lives, increasingly frantic waves and a separate best score. Tap a lane or use UP/DOWN to switch and return to the tap; hold WALK/TAP to move along a counter. Hold POUR until full and release. Keyboard: 1–4, arrows/WASD, Space or Enter (hold/release). Extra lives at original score intervals. Four original rooms (Coyote Junction, Halftime Social, Amp Yard and Lunar Depot) progress through a 13-stage cycle with distinct crowd patterns and faster subsequent loops. Between rooms, the Tip Express bonus is a six-glass catch challenge without strikes. The original soundtrack is distinct from the modern venues.
+A separate original retro-action mode, with four angled serving counters in perspective, bartender serving from the right, customers entering from the left, original shaded 32×40 pixel sprites, hold/release pouring, animated customer pushback and drink states, active counter movement, early empty-glass catches, collectible tips with a brief crowd cooldown, and four starting lives, increasingly frantic waves and a separate best score. OG Options opens before a new run and from the pause menu. Five difficulty presets scale guest, spawn and return timing; Hold to Fill or Instant Serve is saved independently. Tap a lane or use UP/DOWN to switch and return to the tap; hold WALK/TAP to move along a counter. Hold POUR until full and release. Keyboard: 1–4, arrows/WASD, Space or Enter (hold/release). Extra lives at original score intervals. Four original rooms (Coyote Junction, Halftime Social, Amp Yard and Lunar Depot) progress through a 13-stage cycle with distinct crowd patterns and faster subsequent loops. Between rooms, the Tip Express bonus is a six-glass catch challenge without strikes. The original soundtrack is distinct from the modern venues.
 
 ## Audio and controls
 Original 48 kHz stereo instrumental music for every venue and the menu, stereo bar ambience and venue-specific serving effects. Separate saved music, effects and ambience settings, plus an in-game mute and pause button. Music loops during each shift.

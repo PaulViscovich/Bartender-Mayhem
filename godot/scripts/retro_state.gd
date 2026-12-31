@@ -6,6 +6,8 @@ const MAX_STRIKES=4
 const CATCH_AT=.075
 const LAUNCH_AT=.055
 const FILL_SECONDS=.38
+const DIFFICULTIES=["RELAXED","EASY","NORMAL","HARD","EXPERT"]
+const SPEEDS=[.50,.75,1.,1.25,1.50]
 const WALK_SPEED=.80
 const STAGES_PER_LOOP=13
 # Original stage rhythm and room sequence, not maps from an existing game.
@@ -23,6 +25,8 @@ var departing:Array[Dictionary]=[]
 var tips:Array[Dictionary]=[]
 var events:Array[Dictionary]=[]
 var selected:int=1
+var difficulty:int=2
+var fill_required:bool=true
 var player_pos:float=0.
 var prev_player_pos:float=0.
 var walk_dir:int=0
@@ -54,8 +58,16 @@ func stage_index()->int:return posmod(wave-1,STAGES_PER_LOOP)
 func loop_index()->int:return floori(float(wave-1)/STAGES_PER_LOOP)
 func room_index()->int:return STAGES[stage_index()][0]
 func next_room_index()->int:return STAGES[posmod(wave,STAGES_PER_LOOP)][0]
-func stage_speed()->float:return minf(.155,.052*float(STAGES[stage_index()][2])+loop_index()*.014)
-func stage_interval()->float:return maxf(.64,float(STAGES[stage_index()][3])-loop_index()*.10)
+func speed_scale()->float:return float(SPEEDS[difficulty])
+func catch_window()->float:return CATCH_AT*clampf(1./sqrt(speed_scale()),.80,1.38)
+func return_speed()->float:return minf(.50,.30+float(wave-1)*.016)*speed_scale()
+func stage_speed()->float:return minf(.155,.052*float(STAGES[stage_index()][2])+loop_index()*.014)*speed_scale()
+func stage_interval()->float:return maxf(.64,float(STAGES[stage_index()][3])-loop_index()*.10)/speed_scale()
+func configure_options(level:int,requires_fill:bool):
+	difficulty=clampi(level,0,DIFFICULTIES.size()-1)
+	fill_required=requires_fill
+	cancel_controls()
+	if state=="playing":say("HOLD POUR • RELEASE WHEN FULL" if fill_required else "TAP SERVE • WALK TO CATCH",2.)
 func lives()->int:return maxi(0,MAX_STRIKES+bonus_lives-strikes)
 func award(points:int):
 	score+=points
@@ -75,17 +87,18 @@ func can_catch(glass:Dictionary,old_x:float)->bool:
 	if selected!=glass.lane:return false
 	var before:float=old_x-prev_player_pos
 	var after:float=float(glass.x)-player_pos
-	return minf(before,after)<=CATCH_AT and maxf(before,after)>=-CATCH_AT
+	var window:float=catch_window()
+	return minf(before,after)<=window and maxf(before,after)>=-window
 func tick_bonus(dt:float):
 	bonus_timer-=dt
 	if bonus_left>0 and bonus_timer<=0.:
 		var lane:int=posmod(int(STAGES[stage_index()][4])+bonus_left*3,LANES)
 		returns.append({"lane":lane,"x":.82,"tip":true})
-		bonus_left-=1;bonus_timer=.83
+		bonus_left-=1;bonus_timer=.83/speed_scale()
 	for i in range(returns.size()-1,-1,-1):
 		var glass:Dictionary=returns[i]
 		var old:float=glass.x
-		glass.x-=dt*.52
+		glass.x-=dt*.52*speed_scale()
 		if can_catch(glass,old):
 			returns.remove_at(i);bonus_caught+=1;award(180)
 			say("+180 EXPRESS TIP");events.append({"type":"catch"})
@@ -108,7 +121,7 @@ func start_wave(initial:bool=false):
 	for lane in range(LANES):
 		spawn_guest(lane,.68+float(posmod(lane+int(STAGES[stage_index()][4]),LANES))*.07)
 	to_spawn-=LANES
-	say("HOLD POUR • RELEASE WHEN FULL" if initial else "STAGE "+str(wave)+" — RUSH!",4.)
+	say(("HOLD POUR • RELEASE WHEN FULL" if fill_required else "TAP SERVE • WALK TO CATCH") if initial else "STAGE "+str(wave)+" — RUSH!",4.)
 func say(value:String,seconds:float=1.35):
 	message=value;message_time=seconds
 func spawn_guest(lane:int,x:float=.98):
@@ -125,18 +138,21 @@ func set_walk(direction:int):
 	if state not in ["playing","bonus"]:return
 	walk_dir=clampi(direction,-1,1)
 	if walk_dir!=0:pouring=false;fill=0.
-func begin_pour():
-	if state!="playing" or cooldown>0:return
+func begin_pour()->bool:
+	if state!="playing" or cooldown>0 or pouring:return false
 	if player_pos>.025 or walk_dir!=0:
-		say("RETURN TO THE TAP");return
-	pouring=true;fill=0.
+		say("RETURN TO THE TAP");return false
+	if not fill_required:return launch_full_drink()
+	pouring=true;fill=0.;return false
 func release_pour()->bool:
 	if not pouring:return false
 	var ready:bool=fill>=.999
 	pouring=false;fill=0.
 	if not ready:
 		say("HOLD UNTIL FULL");return false
-	if state!="playing" or player_pos>.025 or cooldown>0:return false
+	return launch_full_drink()
+func launch_full_drink()->bool:
+	if state!="playing" or player_pos>.025 or walk_dir!=0 or cooldown>0:return false
 	cups.append({"lane":selected,"x":LAUNCH_AT})
 	cooldown=.12
 	events.append({"type":"pour"});return true
@@ -258,7 +274,7 @@ func tick(dt:float):
 	for i in range(returns.size()-1,-1,-1):
 		var glass:Dictionary=returns[i]
 		var old:float=glass.x
-		glass.x-=dt*minf(.50,.30+float(wave-1)*.016)
+		glass.x-=dt*return_speed()
 		if can_catch(glass,old):
 			collect_glass(i)
 		elif glass.x<-.038:

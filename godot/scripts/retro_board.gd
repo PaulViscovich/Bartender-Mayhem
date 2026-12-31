@@ -273,7 +273,7 @@ func _draw():
 		rect(pt.x-2.,pt.y-6.,4.,4.,GOLD)
 		rect(pt.x-1.,pt.y-5.,2.,2.,INK)
 	bartender(game.selected)
-	var message:String=game.message if game.message_time>0 else ("TIP EXPRESS  •  CATCH ONLY" if game.state=="bonus" else "HOLD POUR  •  WALK TO CATCH")
+	var message:String=game.message if game.message_time>0 else ("TIP EXPRESS  •  CATCH ONLY" if game.state=="bonus" else ("HOLD POUR  •  WALK TO CATCH" if game.fill_required else "TAP SERVE  •  WALK TO CATCH"))
 	center(message,logical.y-4.,7,GOLD if game.message_time>0 else INK)
 	if game.state=="between":
 		rect(logical.x*.15,logical.y*.38,logical.x*.70,34,Color("#101621"))

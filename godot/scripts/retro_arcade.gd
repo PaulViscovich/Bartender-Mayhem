@@ -140,7 +140,7 @@ func stop_walk(direction:int):
 	if game.walk_dir==direction:game.set_walk(0)
 func pour_start():
 	if suspended or not active:return
-	game.begin_pour();board.queue_redraw()
+	game.begin_pour();consume_events();refresh()
 func pour_release():
 	if suspended or not active:return
 	game.release_pour();consume_events();refresh()
@@ -163,7 +163,7 @@ func consume_events():
 func refresh():
 	score_label.text="SCORE  %06d"%game.score
 	life_label.text="LIVES  "+str(game.lives())
-	pour_button.text="RELEASE TO SERVE" if game.pouring and game.fill>=.999 else ("FILLING  %d%%"%int(game.fill*100) if game.pouring else "HOLD TO POUR")
+	pour_button.text=("RELEASE TO SERVE" if game.pouring and game.fill>=.999 else ("FILLING  %d%%"%int(game.fill*100) if game.pouring else "HOLD TO POUR")) if game.fill_required else "SERVE DRINK"
 	wave_label.text="BONUS" if game.state in ["bonus","bonus_clear"] else "STAGE  "+str(game.wave)
 	best_label.text="BEST  %06d"%maxi(high_score,game.score)
 	board.queue_redraw()

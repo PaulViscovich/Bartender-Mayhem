@@ -4,7 +4,9 @@ extends Node3D
 const BASE_COUNTER_WIDTH=10.86
 var lane_positions:Array[float]=[-3.10,0.0,3.10]
 var venue_wall:MeshInstance3D
-var venue_decor:VenueDecor
+var venue_decor:Node3D
+var wall_art:Texture2D
+var patron_art:Dictionary={}
 var floor_group:Node3D
 var counter_group:Node3D
 var station_groups:Array[Node3D]=[]
@@ -24,9 +26,7 @@ var theme_index:int=-1
 var clock:float=0.0
 var accent:Color=Color("#5af2d2")
 var quality:bool=true
-var shadow_mat:StandardMaterial3D
-var actor_mats:Dictionary={}
-var actor_meshes:Dictionary={}
+var shadow_mat:ShaderMaterial
 func _ready():
 	ambient=WorldEnvironment.new()
 	var env=Environment.new()
@@ -34,19 +34,19 @@ func _ready():
 	env.background_color=Color("#09101b")
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color=Color("#dae6f9")
-	env.ambient_light_energy=0.64
+	env.ambient_light_energy=0.43
 	env.tonemap_mode=Environment.TONE_MAPPER_FILMIC
 	ambient.environment=env
 	add_child(ambient)
 	key_light=DirectionalLight3D.new()
 	key_light.rotation_degrees=Vector3(-48,-22,0)
-	key_light.light_energy=1.25
+	key_light.light_energy=0.90
 	key_light.shadow_enabled=true
 	key_light.directional_shadow_max_distance=65
 	add_child(key_light)
 	fill_light=DirectionalLight3D.new()
 	fill_light.rotation_degrees=Vector3(-30,155,0)
-	fill_light.light_energy=0.45
+	fill_light.light_energy=0.27
 	fill_light.light_color=Color("#a5c5ff")
 	add_child(fill_light)
 	camera=Camera3D.new()
@@ -54,8 +54,8 @@ func _ready():
 	camera.keep_aspect=Camera3D.KEEP_HEIGHT
 	camera.current=true
 	add_child(camera)
-	shadow_mat=material(Color(0.015,0.02,0.031,0.38),0.99,0.0)
-	shadow_mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	shadow_mat=ShaderMaterial.new()
+	shadow_mat.shader=preload("res://scripts/contact_shadow.gdshader")
 	customers=Node3D.new()
 	add_child(customers)
 	set_venue(0)
@@ -85,18 +85,34 @@ func ball(parent:Node3D,at:Vector3,dimensions:Vector3,mat:Material)->MeshInstanc
 	var mesh=SphereMesh.new();mesh.radius=0.5;mesh.height=1.0;mesh.radial_segments=24;mesh.rings=12
 	obj.mesh=mesh;obj.scale=dimensions;obj.material_override=mat;obj.position=at
 	parent.add_child(obj);return obj
+# Photoreal-rendered venue architecture, perspective-correct on a world-space plane.
 func texture_wall(index:int):
 	var quad=MeshInstance3D.new()
-	var mesh=QuadMesh.new();mesh.size=Vector2(17.2,9.675)
+	var mesh=QuadMesh.new();mesh.size=Vector2(17.2,8.4)
 	quad.mesh=mesh
-	var m=material(Color.WHITE)
-	m.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.cull_mode=BaseMaterial3D.CULL_DISABLED
-	m.albedo_color=ShiftState.VENUES[index].wall.darkened(.36)
-	quad.material_override=m;quad.position=Vector3(0,3.8,-6.7)
+	wall_art=load("res://assets/realistic/venue_%d.webp"%index)
+	var m=ShaderMaterial.new()
+	m.shader=preload("res://scripts/venue_surface.gdshader")
+	m.set_shader_parameter("art",wall_art)
+	quad.material_override=m;quad.position=Vector3(0,4.2,-6.35)
 	quad.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	architecture.add_child(quad)
 	venue_wall=quad
+func build_realistic_details(index:int,v:Dictionary,metal:Material):
+	venue_decor=Node3D.new()
+	venue_decor.name="PhysicalVenueDetails"
+	architecture.add_child(venue_decor)
+	var skirting=material(v.wood.darkened(.32),.55,.06)
+	mesh_box(venue_decor,Vector3(0,.08,-6.21),Vector3(17.2,.16,.18),skirting)
+	mesh_box(venue_decor,Vector3(0,.03,-6.09),Vector3(17.2,.075,.10),metal)
+	# Actual dimensional floor-level molding and discreet bounced shelf light.
+	for x in [-5.6,0.,5.6]:
+		var light=OmniLight3D.new()
+		light.position=Vector3(x,2.4,-4.5)
+		light.light_color=v.light
+		light.light_energy=.30 if index in [5,6] else .22
+		light.omni_range=7.0
+		venue_decor.add_child(light)
 func set_venue(index:int):
 	if theme_index==index:return
 	theme_index=index
@@ -108,7 +124,7 @@ func set_venue(index:int):
 	var v:Dictionary=ShiftState.VENUES[index]
 	accent=v.accent
 	key_light.light_color=v.light
-	ambient.environment.ambient_light_color=Color("#b3d0db") if index==0 else Color("#c1c1f3")
+	ambient.environment.ambient_light_color=Color("#c6d5df") if index in [5,6] else Color("#e3d9c9")
 	var dark=material(Color("#101922"),.77)
 	var brass=material(Color("#bb8a42") if index in [0,1,3,7] else Color("#a9bbd8"),.28,.82)
 	var black=material(Color("#18212b"),.40,.24)
@@ -118,11 +134,12 @@ func set_venue(index:int):
 	var wood=ShaderMaterial.new()
 	wood.shader=preload("res://scripts/walnut.gdshader")
 	wood.set_shader_parameter("base_color",v.wood)
-	var led=lit(accent,1.6)
+	var led=lit(accent,.45)
 	texture_wall(index)
-	venue_decor=VenueDecor.new();architecture.add_child(venue_decor);venue_decor.build(index,v)
+	build_realistic_details(index,v,brass)
 	# Stone floor, with individual seams, brushed brass tracks and inset mats.
-	var floor_m=material(v.floor,.64,.10)
+	var floor_m=material(v.floor.darkened(.13),.72,.05)
+	var grout=material(v.floor.darkened(.24),.98)
 	floor_group=Node3D.new();architecture.add_child(floor_group)
 	mesh_box(floor_group,Vector3(0,-.14,-.80),Vector3(17,.25,13),floor_m)
 	if index==2:
@@ -137,15 +154,15 @@ func set_venue(index:int):
 					tiles.set_instance_transform(n,Transform3D(Basis.IDENTITY,Vector3(x,.008,z)));n+=1
 		var tile_instance:=MultiMeshInstance3D.new();tile_instance.multimesh=tiles;floor_group.add_child(tile_instance)
 	for x in range(-8,9):
-		mesh_box(floor_group,Vector3(float(x),.002,-.8),Vector3(.012,.01,13),dark)
+		mesh_box(floor_group,Vector3(float(x),.002,-.8),Vector3(.009,.006,13),grout)
 	for z in range(-6,6):
-		mesh_box(floor_group,Vector3(0,.003,float(z)),Vector3(17,.01,.012),dark)
+		mesh_box(floor_group,Vector3(0,.003,float(z)),Vector3(17,.006,.009),grout)
 	# Keep columns near the edges, while the island spans the available view.
 	for side in [-1,1]:
 		var column=Node3D.new();architecture.add_child(column);column_groups.append(column)
-		mesh_box(column,Vector3(0,2.0,-2.1),Vector3(.25,4.0,6.1),dark)
-		mesh_box(column,Vector3(-side*.13,2.3,-4.9),Vector3(.10,4.5,.18),brass)
-		mesh_box(column,Vector3(-side*.20,2.3,-4.82),Vector3(.036,4.3,.08),led)
+		mesh_box(column,Vector3(0,2.0,-2.1),Vector3(.15,4.0,.26),dark)
+		mesh_box(column,Vector3(-side*.10,2.3,-2.04),Vector3(.10,4.5,.18),brass)
+		mesh_box(column,Vector3(-side*.15,2.3,-1.91),Vector3(.036,4.3,.08),led)
 	counter_group=Node3D.new();architecture.add_child(counter_group)
 	mesh_box(counter_group,Vector3(0,.49,2.65),Vector3(10.55,.94,1.38),wood)
 	if index in [0,1,3,7]:
@@ -185,7 +202,7 @@ func set_venue(index:int):
 		cylinder(station,Vector3(x+.98,1.16,2.94),.115,.065,.15,brass)
 		cylinder(station,Vector3(x+.98,1.07,2.94),.065,.105,.10,brass)
 		for j in range(3):
-			var bcol:Color=ShiftState.DRINKS[(i+j)%4].color.darkened(.18)
+			var bcol:Color=ShiftState.DRINKS[(i+j)%4].color.darkened(.32).lerp(Color("#b39d82"),.18)
 			bottle(station,Vector3(x-.86+float(j)*.30,1.1,1.98),bcol,brass)
 		for j in range(2):
 			var g=glass(station,ShiftState.DRINKS[(i+j)%4].color)
@@ -239,8 +256,15 @@ func frame_camera(s:Vector2):
 	if is_instance_valid(venue_decor):
 		venue_decor.scale.x=maxf(.73,framed_width*1.04/17.0)
 	if is_instance_valid(venue_wall):
-		var cover:float=maxf(1.0,maxf(framed_width*1.08/17.2,camera.size*1.28/9.675))
-		venue_wall.scale=Vector3(cover,cover,1.0)
+		var width:float=framed_width*1.05
+		var height:float=maxf(6.8,camera.size*1.25)
+		venue_wall.mesh.size=Vector2(width,height)
+		venue_wall.position.y=height*.5
+		var art_aspect:float=float(wall_art.get_width())/wall_art.get_height()
+		var wall_aspect:float=width/height
+		var uv_scale:=Vector2(minf(1.0,wall_aspect/art_aspect),minf(1.0,art_aspect/wall_aspect))
+		venue_wall.material_override.set_shader_parameter("cover_scale",uv_scale)
+		venue_wall.material_override.set_shader_parameter("cover_offset",Vector2((1.-uv_scale.x)*.5,(1.-uv_scale.y)*.36))
 	for i in range(column_groups.size()):
 		column_groups[i].position.x=(-1.0 if i==0 else 1.0)*framed_width*.49
 func lane_x(index:int)->float:
@@ -251,118 +275,32 @@ func clear_customers():
 	for a in actors.values():
 		if is_instance_valid(a):a.queue_free()
 	actors.clear()
-# Original dressed, volumetric patrons share the venue lighting and cast shadows.
-# Reuse primitive meshes and material resources across all animated characters.
-func actor_mat(color:Color,rough:float=.74,metal:float=0.)->StandardMaterial3D:
-	var k:String=str(color)+":"+str(rough)+":"+str(metal)
-	if not actor_mats.has(k):actor_mats[k]=material(color,rough,metal)
-	return actor_mats[k]
-func actor_shape(parent:Node3D,kind:String,pos:Vector3,dim:Vector3,mat:Material,rot:Vector3=Vector3.ZERO)->MeshInstance3D:
-	if not actor_meshes.has(kind):
-		var mesh:PrimitiveMesh
-		match kind:
-			"ball":
-				var m:=SphereMesh.new();m.radius=.5;m.height=1.;m.radial_segments=16;m.rings=8;mesh=m
-			"capsule":
-				var m:=CapsuleMesh.new();m.radius=.34;m.height=1.;m.radial_segments=16;m.rings=6;mesh=m
-			"taper":
-				var m:=CylinderMesh.new();m.top_radius=.44;m.bottom_radius=.5;m.height=1.;m.radial_segments=14;mesh=m
-			_:
-				var m:=BoxMesh.new();m.size=Vector3.ONE;mesh=m
-		actor_meshes[kind]=mesh
-	var item:=MeshInstance3D.new()
-	item.mesh=actor_meshes[kind];item.material_override=mat
-	item.position=pos;item.scale=dim;item.rotation=rot
-	parent.add_child(item);return item
-func pivot(parent:Node3D,label:String,pos:Vector3)->Node3D:
-	var item:=Node3D.new();item.name=label;item.position=pos;parent.add_child(item);return item
+# Matched original rendered figures in the real 3D queue space.
+# Retain correct scale, occlusion, floor contact, and depth behind the bar.
 func make_patron(c:Dictionary)->Node3D:
 	var person:=Node3D.new();person.name="Patron3D";customers.add_child(person)
-	var shadow=cylinder(person,Vector3(0,.017,0),.38,.38,.014,shadow_mat,24)
-	shadow.scale.z=.72;shadow.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var type:int=int(c.patron)
-	var skin_color:Color=[Color("#d3a182"),Color("#83563c"),Color("#e1b99a"),Color("#ad7a57")][type]
-	var skin:=actor_mat(skin_color,.70)
-	var skin_dark:=actor_mat(skin_color.darkened(.18),.76)
-	var hair:=actor_mat([Color("#36241e"),Color("#211c1c"),Color("#8a6240"),Color("#55312a")][type],.82)
-	var outer_color:Color
-	match theme_index:
-		0:outer_color=[Color("#6e4632"),Color("#36474a"),Color("#9b7754"),Color("#804942")][type]
-		1:outer_color=[Color("#405f54"),Color("#4a3c35"),Color("#7e6754"),Color("#5c4f65")][type]
-		2:outer_color=[Color("#3b6e74"),Color("#813841"),Color("#d0ae7b"),Color("#455766")][type]
-		3:outer_color=[Color("#358078"),Color("#a85d4b"),Color("#d2ad68"),Color("#5c7ca0")][type]
-		4:outer_color=[Color("#252c34"),Color("#41484b"),Color("#6a5140"),Color("#563d47")][type]
-		5:outer_color=[Color("#56528b"),Color("#303d59"),Color("#ad5989"),Color("#43768a")][type]
-		6:outer_color=[Color("#52677d"),Color("#355565"),Color("#746a91"),Color("#77969c")][type]
-		_:outer_color=[Color("#426283"),Color("#564a3e"),Color("#a67557"),Color("#467361")][type]
-	var cloth:=actor_mat(outer_color,.78)
-	var folds:=actor_mat(outer_color.darkened(.19),.86)
-	var seam:=actor_mat(outer_color.lightened(.12),.79)
-	var under:=actor_mat([Color("#e6d5b8"),Color("#bac1c2"),Color("#d3d6ce"),Color("#b7a89c")][type],.82)
-	var pants:=actor_mat([Color("#303a41"),Color("#36332f"),Color("#4d5052"),Color("#2c3a4b")][type],.9)
-	var shoe:=actor_mat(Color("#22262a"),.59)
-	var eye:=actor_mat(Color("#272328"),.65)
-	var white:=actor_mat(Color("#e1dacf"),.6)
-	var trim:=actor_mat(Color("#b2a289"),.38,.5)
-	var body:=pivot(person,"Body",Vector3.ZERO)
-	var broad:float=[1.07,1.13,.91,.97][type]
-	# Layered jacket/torso with anatomical silhouette, rounded shoulders and neck.
-	actor_shape(body,"ball",Vector3(0,1.05,0),Vector3(.55*broad,.41,.36),pants)
-	actor_shape(body,"ball",Vector3(0,1.38,0),Vector3(.66*broad,.79,.37),cloth)
-	actor_shape(body,"ball",Vector3(0,1.61,.004),Vector3(.74*broad,.38,.37),cloth)
-	actor_shape(body,"ball",Vector3(0,1.42,.178),Vector3(.32*broad,.58,.065),under)
-	for side in [-1.,1.]:
-		actor_shape(body,"taper",Vector3(side*.16*broad,1.51,.18),Vector3(.19,.44,.06),folds,Vector3(0,0,-side*.29))
-		actor_shape(body,"ball",Vector3(side*.24*broad,1.24,.15),Vector3(.17,.15,.06),seam)
-	actor_shape(body,"taper",Vector3(0,1.806,0),Vector3(.20,.20,.19),skin)
-	actor_shape(body,"ball",Vector3(0,1.09,.184),Vector3(.48,.065,.06),shoe)
-	actor_shape(body,"box",Vector3(0,1.09,.221),Vector3(.092,.050,.018),trim)
-	for button_y in [1.24,1.39,1.54]:
-		actor_shape(body,"ball",Vector3(.04,button_y,.219),Vector3(.031,.031,.022),trim)
-	# The head is modeled, not a billboard: face, cheek/jaw, ears, hair, eyes.
-	var head:=pivot(body,"Head",Vector3(0,1.88,0))
-	actor_shape(head,"ball",Vector3(0,.19,0),Vector3(.375,.485,.365),skin)
-	actor_shape(head,"ball",Vector3(0,.085,.025),Vector3(.31,.215,.315),skin)
-	for side in [-1.,1.]:
-		actor_shape(head,"ball",Vector3(side*.177,.16,.006),Vector3(.08,.13,.11),skin_dark)
-		actor_shape(head,"ball",Vector3(side*.074,.221,.168),Vector3(.079,.047,.025),white)
-		actor_shape(head,"ball",Vector3(side*.071,.22,.180),Vector3(.030,.031,.019),eye)
-		actor_shape(head,"ball",Vector3(side*.074,.259,.163),Vector3(.092,.023,.027),hair,Vector3(0,0,side*.11))
-	actor_shape(head,"ball",Vector3(0,.159,.18),Vector3(.065,.10,.094),skin)
-	actor_shape(head,"ball",Vector3(0,.093,.173),Vector3(.103,.018,.030),skin_dark)
-	actor_shape(head,"ball",Vector3(0,.35,-.017),Vector3(.398,.232,.371),hair)
-	actor_shape(head,"ball",Vector3(-.104,.30,.015),Vector3(.201,.22,.357),hair,Vector3(0,0,-.38))
-	if type in [2,3]:
-		actor_shape(head,"ball",Vector3(.129,.15,-.075),Vector3(.135,.38,.26),hair)
-		actor_shape(head,"ball",Vector3(-.126,.13,-.075),Vector3(.135,.40,.28),hair)
-	elif type==1:
-		actor_shape(head,"ball",Vector3(0,.075,-.02),Vector3(.325,.16,.31),hair)
-	# Venue-specific accessories harmonize with the architecture and lighting.
-	if theme_index==0 and type in [0,2]:
-		actor_shape(head,"ball",Vector3(0,.416,0),Vector3(.68,.066,.52),folds)
-		actor_shape(head,"taper",Vector3(0,.49,0),Vector3(.41,.18,.35),cloth)
-		actor_shape(head,"ball",Vector3(0,.433,0),Vector3(.43,.032,.37),shoe)
-	elif theme_index==6:
-		actor_shape(head,"ball",Vector3(0,.247,.176),Vector3(.32,.13,.075),actor_mat(Color("#355d69"),.21,.28))
-		actor_shape(head,"ball",Vector3(0,.26,.213),Vector3(.25,.022,.012),actor_mat(accent,.33,.3))
-	elif theme_index==7:
-		actor_shape(head,"taper",Vector3(0,.415,0),Vector3(.44,.12,.36),folds)
-		actor_shape(head,"ball",Vector3(0,.36,.025),Vector3(.54,.052,.42),cloth)
-	# Articulated limbs have separate pivots; walk motion is handled in sync().
-	for side in [-1.,1.]:
-		var tag:String="L" if side<0. else "R"
-		var leg:=pivot(body,"Leg"+tag,Vector3(side*.15*broad,1.02,0))
-		actor_shape(leg,"capsule",Vector3(0,-.23,0),Vector3(.25,.60,.27),pants)
-		actor_shape(leg,"capsule",Vector3(0,-.65,0),Vector3(.21,.57,.22),pants)
-		actor_shape(leg,"ball",Vector3(0,-.90,.062),Vector3(.245,.17,.36),shoe)
-		actor_shape(leg,"ball",Vector3(0,-.954,.063),Vector3(.25,.06,.37),folds)
-		var arm:=pivot(body,"Arm"+tag,Vector3(side*.35*broad,1.62,0))
-		arm.rotation.z=side*.11
-		actor_shape(arm,"capsule",Vector3(0,-.16,0),Vector3(.25,.47,.25),cloth)
-		var fore:=pivot(arm,"Forearm",Vector3(0,-.34,0))
-		actor_shape(fore,"capsule",Vector3(0,-.16,.014),Vector3(.19,.43,.20),cloth)
-		actor_shape(fore,"ball",Vector3(0,-.34,.016),Vector3(.145,.20,.14),skin)
-		actor_shape(fore,"ball",Vector3(side*.06,-.31,.035),Vector3(.07,.10,.075),skin_dark)
+	var shadow:=MeshInstance3D.new()
+	shadow.name="ContactShadow"
+	var plane:=PlaneMesh.new();plane.size=Vector2(1.04,.76)
+	shadow.mesh=plane;shadow.material_override=shadow_mat;shadow.position.y=.038
+	shadow.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	person.add_child(shadow)
+	var variant:int=int(c.patron)%2
+	var key:=str(theme_index)+":"+str(variant)
+	if not patron_art.has(key):patron_art[key]=load("res://assets/realistic/patron_%d_%d.webp"%[theme_index,variant])
+	var figure:=Sprite3D.new();figure.name="RenderedPatron"
+	figure.texture=patron_art[key]
+	var height:float=2.36 if variant==0 else 2.23
+	figure.pixel_size=height/float(figure.texture.get_height())
+	figure.position.y=height*.5+.04
+	figure.billboard=BaseMaterial3D.BILLBOARD_FIXED_Y
+	figure.alpha_cut=SpriteBase3D.ALPHA_CUT_DISCARD
+	figure.alpha_scissor_threshold=.48
+	figure.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	figure.shaded=false
+	figure.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	figure.modulate=Color("#d8e4fa") if theme_index in [5,6] else Color("#f4e6d7")
+	person.add_child(figure)
 	return person
 func sync(shift:ShiftState,dt:float):
 	clock+=dt
@@ -379,19 +317,13 @@ func sync(shift:ShiftState,dt:float):
 			var stride:float=sin(clock*10.5+float(id)) if moving else 0.
 			person.position=Vector3(x+(float(n%2)*0.14),absf(stride)*.024,c.pos)
 			person.scale=Vector3.ONE
-			var body:Node3D=person.get_node("Body")
-			body.rotation.y=sin(clock*.9+id)*.06 if c.ready else 0.
-			body.get_node("LegL").rotation.x=stride*.29
-			body.get_node("LegR").rotation.x=-stride*.29
-			body.get_node("ArmL").rotation.x=-stride*.22-.05
-			body.get_node("ArmR").rotation.x=stride*.22-.05
-			body.get_node("Head").rotation.y=sin(clock*1.2+id)*.09
-			body.get_node("ArmR/Forearm").rotation.x=-.11 if moving else -.28+sin(clock*2.1+id)*.09
+			var figure:Sprite3D=person.get_node("RenderedPatron")
+			figure.rotation.z=stride*.013 if moving else sin(clock*1.45+id)*.006
 		if lane<station_mats.size():
 			var color:Color=accent if lane==shift.selected else accent.darkened(.65)
 			station_mats[lane].albedo_color=color
 			station_mats[lane].emission=color
-			station_mats[lane].emission_energy_multiplier=1.5 if lane==shift.selected else .35
+			station_mats[lane].emission_energy_multiplier=.75 if lane==shift.selected else .24
 	for id in actors.keys():
 		if not live.has(id):
 			if is_instance_valid(actors[id]):actors[id].queue_free()

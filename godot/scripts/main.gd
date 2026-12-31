@@ -15,6 +15,10 @@ var game_hud:Control
 var menu:Control
 var retro:RetroArcade
 var retro_best:int=0
+var retro_options:RetroOptionsScreen
+var og_difficulty:int=2
+var og_fill_required:bool=true
+var og_options_in_run:bool=false
 var venue_picker:Control
 var venue_cards:Array[Button]=[]
 var venue_names:Array[Label]=[]
@@ -100,6 +104,7 @@ func _ready():
 	build_menu()
 	build_venue_picker()
 	build_retro()
+	build_retro_options()
 	build_overlay()
 	setup_sound()
 	resized.connect(layout)
@@ -122,6 +127,7 @@ func _ready():
 			retro.game.release_pour()
 			for _i in range(3):retro.game.tick(.12)
 			retro.refresh()
+		elif "--og-options-preview" in args:show_og_options()
 		elif "--venue-picker-preview" in args:show_venues("career")
 		elif "--settings-preview" in args:show_settings()
 		elif not "--menu-preview" in args:
@@ -231,7 +237,7 @@ func build_menu():
 	menu_actions.append(button("CAREER  ·  Work the city’s bars",show_venues.bind("career"),true))
 	menu_actions.append(button("ENDLESS RUSH  ·  High-score challenge",show_venues.bind("endless")))
 	menu_actions.append(button("PRACTICE  ·  Learn behind the bar",show_venues.bind("practice")))
-	var og=button("OG ARCADE  ·  Classic-style rush",start_retro)
+	var og=button("OG ARCADE  ·  Play & options",show_og_options)
 	og.add_theme_stylebox_override("normal",style(Color("#261d32"),AMBER.darkened(.25)))
 	og.add_theme_stylebox_override("hover",style(Color("#3f2947"),AMBER))
 	og.add_theme_color_override("font_color",AMBER)
@@ -305,13 +311,41 @@ func build_retro():
 	retro.game_ended.connect(show_retro_result)
 	retro.cue_requested.connect(play_retro_fx)
 	retro.set_muted(muted)
+func build_retro_options():
+	retro_options=RetroOptionsScreen.new();add_child(retro_options)
+	retro_options.changed.connect(apply_og_options)
+	retro_options.play_requested.connect(confirm_og_options)
+	retro_options.back_requested.connect(back_og_options)
+func show_og_options():
+	og_options_in_run=retro.active and retro.game.state!="lost"
+	if og_options_in_run:
+		retro.suspended=true;retro.cancel_controls()
+	menu.hide();overlay.hide();overlay_kind=""
+	retro_options.show_page(og_difficulty,og_fill_required,og_options_in_run)
+	layout()
+func apply_og_options(difficulty:int,fill_required:bool):
+	og_difficulty=clampi(difficulty,0,RetroRushState.DIFFICULTIES.size()-1)
+	og_fill_required=fill_required
+	if is_instance_valid(retro):
+		retro.game.configure_options(og_difficulty,og_fill_required);retro.refresh()
+	save_settings()
+func confirm_og_options():
+	retro_options.hide()
+	if og_options_in_run:resume_retro()
+	else:start_retro()
+func back_og_options():
+	retro_options.hide()
+	if og_options_in_run:retro_pause_panel()
+	else:show_menu()
 func start_retro():
+	retro_options.hide()
 	shift.state="retro"
 	world.hide();view.render_target_update_mode=SubViewport.UPDATE_DISABLED
 	game_hud.hide();menu.hide();venue_picker.hide();overlay.hide();overlay_kind=""
 	stop_ambience()
 	play_music("retro")
 	retro.simulate=preview_mode
+	retro.game.configure_options(og_difficulty,og_fill_required)
 	retro.start_run(retro_best)
 	retro.set_muted(muted)
 	layout()
@@ -321,9 +355,10 @@ func pause_retro():
 	retro.cancel_controls()
 	retro_pause_panel()
 func retro_pause_panel():
-	modal_start("retro_pause","OG ARCADE PAUSED","Hold pour until full and release. Walk along your counter to catch empties and pick up tips.")
+	modal_start("retro_pause","OG ARCADE PAUSED","Hold pour until full and release." if og_fill_required else "Tap Serve to send a full drink.")
 	modal_button("RESUME",resume_retro,true)
-	modal_button("SETTINGS",show_settings)
+	modal_button("OG OPTIONS",show_og_options)
+	modal_button("AUDIO & GRAPHICS",show_settings)
 	modal_button("MAIN MENU",show_menu);layout_modal()
 func resume_retro():
 	if not retro.active or retro.game.state=="lost":return
@@ -379,6 +414,7 @@ func layout():
 	layout_menu(Rect2(sl,st,w,h),portrait,u)
 	layout_picker(Rect2(sl,st,w,h),portrait,u)
 	if is_instance_valid(retro):retro.layout_in(Rect2(sl,st,w,h),sz)
+	if is_instance_valid(retro_options):retro_options.layout_in(Rect2(sl,st,w,h),sz)
 	layout_modal()
 	refresh_bubbles()
 func fit_hud_font(c:Control,requested:float,width:float,samples:Array=[]):
@@ -580,7 +616,7 @@ func test_hud_layouts():
 			assert(footer.get_rect().end.y<=area.end.y+.1 and footer.get_rect().position.y>=world.get_rect().end.y-.1,"Footer outside safe bounds")
 			assert(absf(world.size.x-area.size.x)<.1,"Playfield must span entire safe width")
 			assert(absf(lounge.counter_group.scale.x*LoungeScene.BASE_COUNTER_WIDTH/lounge.framed_width-.965)<.001,"Counter must fill camera")
-			assert(lounge.venue_wall.scale.x*17.2>=lounge.framed_width,"Backdrop narrower than camera")
+			assert(lounge.venue_wall.mesh.size.x*lounge.venue_wall.scale.x>=lounge.framed_width,"Backdrop narrower than camera")
 			assert(lounge.floor_group.scale.x*17.0>=lounge.framed_width,"Floor narrower than camera")
 			var bounds:=Rect2(Vector2.ZERO,footer.size+Vector2(.1,.1))
 			for i in range(3):
@@ -682,6 +718,7 @@ func resume_shift():
 	shift.state="playing";overlay.hide();overlay_kind=""
 	if is_instance_valid(ambience_player):ambience_player.stream_paused=false
 func show_menu():
+	if is_instance_valid(retro_options):retro_options.hide()
 	if is_instance_valid(retro):
 		if retro.active and retro.game.score>retro_best:
 			retro_best=retro.game.score;save_settings()
@@ -808,6 +845,10 @@ func _process(delta:float):
 		if toast_time>0:toast_time-=delta
 		else:toast.hide()
 func _unhandled_key_input(event:InputEvent):
+	if is_instance_valid(retro_options) and retro_options.visible:
+		if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE:back_og_options()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and not event.pressed and is_instance_valid(retro) and retro.active:
 		if retro.key_event(event):get_viewport().set_input_as_handled()
 		return
@@ -832,6 +873,9 @@ func _unhandled_key_input(event:InputEvent):
 			if event.keycode in keys:select_lane(keys.find(event.keycode))
 			if event.keycode in recipes:serve_drink(recipes.find(event.keycode))
 func _notification(what:int):
+	if is_instance_valid(retro_options) and retro_options.visible:
+		if what==NOTIFICATION_WM_GO_BACK_REQUEST:back_og_options()
+		return
 	if is_instance_valid(retro) and retro.active:
 		if what==NOTIFICATION_APPLICATION_PAUSED and not retro.suspended:pause_retro()
 		if what==NOTIFICATION_WM_GO_BACK_REQUEST:
@@ -855,17 +899,25 @@ func _load_save():
 	if cfg.load("user://bartender-mayhem.cfg")==OK:
 		saved_best=int(cfg.get_value("stats","best",0))
 		retro_best=int(cfg.get_value("stats","retro_best",0))
+		read_og_settings(cfg)
 		effects_volume=float(cfg.get_value("audio","effects",.8))
 		music_volume=float(cfg.get_value("audio","music",.65))
 		ambience_volume=float(cfg.get_value("audio","ambience",.28))
 		muted=bool(cfg.get_value("audio","muted",false))
 		high_detail=bool(cfg.get_value("display","high",true))
-func save_settings():
-	if preview_mode:return
+func read_og_settings(cfg:ConfigFile):
+	og_difficulty=clampi(int(cfg.get_value("og","difficulty",2)),0,RetroRushState.DIFFICULTIES.size()-1)
+	og_fill_required=bool(cfg.get_value("og","require_fill",true))
+func make_settings_config()->ConfigFile:
 	var cfg=ConfigFile.new()
+	cfg.set_value("og","difficulty",og_difficulty)
+	cfg.set_value("og","require_fill",og_fill_required)
 	cfg.set_value("stats","best",saved_best);cfg.set_value("stats","retro_best",retro_best);cfg.set_value("audio","effects",effects_volume);cfg.set_value("display","high",high_detail)
 	cfg.set_value("audio","music",music_volume);cfg.set_value("audio","ambience",ambience_volume);cfg.set_value("audio","muted",muted)
-	cfg.save("user://bartender-mayhem.cfg")
+	return cfg
+func save_settings():
+	if preview_mode:return
+	make_settings_config().save("user://bartender-mayhem.cfg")
 func setup_sound():
 	var limiter:=AudioEffectLimiter.new()
 	limiter.ceiling_db=-1.0
@@ -949,9 +1001,9 @@ func run_smoke_test():
 	assert(shift.queues[0][0].ready)
 	assert(lounge.actors.size()>=3)
 	for person in lounge.actors.values():
-		assert(person.has_node("Body/Head") and person.has_node("Body/ArmL") and person.has_node("Body/LegR"))
-		assert(person.find_children("*","Sprite3D",true,false).is_empty(),"Patron must be real 3D geometry")
-		assert(person.find_children("*","MeshInstance3D",true,false).size()>20)
+		assert(person.has_node("RenderedPatron") and person.has_node("ContactShadow"))
+		assert(person.get_node("RenderedPatron").texture.get_height()>250)
+		assert(person.get_node("RenderedPatron").texture.resource_path.begins_with("res://assets/realistic/"))
 	# Confirm real interactive card signals, including the newly separated text.
 	for i in range(3):
 		if not drink_bubbles[i].visible:continue
@@ -971,7 +1023,10 @@ func run_smoke_test():
 		assert(venue_picker.visible)
 		venue_cards[i].pressed.emit()
 		assert(shift.venue==i and shift.mode=="practice")
-		assert(lounge.venue_decor.get_child_count()>10)
+		assert(lounge.wall_art.resource_path.ends_with("venue_%d.webp"%i))
+		assert(lounge.venue_decor.get_child_count()>=5 and lounge.counter_group.get_child_count()>=9)
+		for variant in range(2):
+			assert(ResourceLoader.exists("res://assets/realistic/patron_%d_%d.webp"%[i,variant]))
 		assert(music_key==ShiftState.VENUES[i].track)
 		assert(music_player.stream!=null and music_player.stream.loop)
 		var fx:AudioStream=get_track("fx_"+ShiftState.VENUES[i].track,false)
@@ -991,7 +1046,7 @@ func run_smoke_test():
 	layout()
 	music_player.stop();ambience_player.stop()
 	await get_tree().process_frame
-	print("PASS: eight live venue cards, distinct 3D architecture, soundtrack selection, audio mute.")
+	print("PASS: eight live venue cards, matched realistic venue art and 3D foreground, soundtrack selection, audio mute.")
 	test_retro()
 
 	assert(safe_insets(Vector2(720,1280)).y>=64 if "--safe-preview" in OS.get_cmdline_user_args() else true)
@@ -1007,6 +1062,43 @@ func run_smoke_test():
 func test_retro():
 	show_menu()
 	menu_actions[3].pressed.emit()
+	assert(retro_options.visible and not retro.active,"OG setup opens before play")
+	# Both dimensions are exercised, including safe-area constraints and actual controls.
+	for sz in [Vector2(360,640),Vector2(720,1280),Vector2(640,360),Vector2(1280,720),Vector2(1536,709)]:
+		var area:=Rect2(8,30,sz.x-16,sz.y-50)
+		retro_options.layout_in(area,sz)
+		assert(area.encloses(retro_options.card.get_rect()))
+		var bounds:=Rect2(Vector2.ZERO,retro_options.card.size)
+		for node in retro_options.card.get_children():
+			assert(bounds.grow(.1).encloses(node.get_rect()),"OG option out of card: "+str(sz)+" "+str(node.get_rect())+" "+str(bounds))
+	retro_options.set_level(0);retro_options.instant.pressed.emit()
+	assert(og_difficulty==0 and not og_fill_required)
+	var config:=make_settings_config()
+	var saved_config:=ConfigFile.new()
+	assert(saved_config.parse(config.encode_to_text())==OK)
+	og_difficulty=4;og_fill_required=true
+	read_og_settings(saved_config)
+	assert(og_difficulty==0 and not og_fill_required,"OG preferences round trip")
+	retro_options.play.pressed.emit()
+	assert(retro.active and retro.visible and shift.state=="retro" and not retro_options.visible)
+	assert(not retro.game.fill_required and retro.game.difficulty==0)
+	var instant_state:RetroRushState=retro.game
+	var slow_speed:float=instant_state.stage_speed()
+	var slow_return:float=instant_state.return_speed()
+	var slow_interval:float=instant_state.stage_interval()
+	retro.pour_button.button_down.emit()
+	assert(instant_state.cups.size()==1 and not instant_state.pouring,"Instant press launches")
+	retro.pour_button.button_up.emit()
+	assert(instant_state.cups.size()==1,"Release must not launch twice")
+	pause_retro();show_og_options()
+	assert(retro_options.visible and retro.suspended and og_options_in_run)
+	retro_options.set_level(4)
+	assert(instant_state.stage_speed()>slow_speed and instant_state.return_speed()>slow_return and instant_state.stage_interval()<slow_interval)
+	retro_options.back.pressed.emit();assert(overlay_kind=="retro_pause" and retro.suspended)
+	show_og_options();retro_options.set_level(2);retro_options.hold.pressed.emit();retro_options.play.pressed.emit()
+	assert(not retro.suspended and not retro_options.visible and instant_state.fill_required and instant_state.difficulty==2)
+	# Start a clean classic-timing session for existing regression coverage.
+	start_retro()
 	assert(retro.active and retro.visible and shift.state=="retro")
 	assert(music_key=="retro" and music_player.stream!=null and music_player.stream.loop)
 	var r:RetroRushState=retro.game
