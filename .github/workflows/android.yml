@@ -84,20 +84,20 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Bartender-Mayhem-v0.4.5-previews
+          name: Bartender-Mayhem-v0.4.6-previews
           path: previews/*.png
           if-no-files-found: warn
       - name: Export native Android APK
         run: |
           mkdir -p "$PWD/godot/build"
-          godot --headless --path godot --export-debug Android "$PWD/godot/build/Bartender-Mayhem-v0.4.5.apk"
-          test -s godot/build/Bartender-Mayhem-v0.4.5.apk
-          unzip -t godot/build/Bartender-Mayhem-v0.4.5.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose godot/build/Bartender-Mayhem-v0.4.5.apk
+          godot --headless --path godot --export-debug Android "$PWD/godot/build/Bartender-Mayhem-v0.4.6.apk"
+          test -s godot/build/Bartender-Mayhem-v0.4.6.apk
+          unzip -t godot/build/Bartender-Mayhem-v0.4.6.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose godot/build/Bartender-Mayhem-v0.4.6.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Bartender-Mayhem-v0.4.5-APK
-          path: godot/build/Bartender-Mayhem-v0.4.5.apk
+          name: Bartender-Mayhem-v0.4.6-APK
+          path: godot/build/Bartender-Mayhem-v0.4.6.apk
           if-no-files-found: error
       - name: Export browser edition with the single-threaded WebGL renderer
         run: |
@@ -109,6 +109,6 @@ jobs:
           ls -lh godot/build/web
       - uses: actions/upload-artifact@v4
         with:
-          name: Bartender-Mayhem-v0.4.5-Web
+          name: Bartender-Mayhem-v0.4.6-Web
           path: godot/build/web/
           if-no-files-found: error

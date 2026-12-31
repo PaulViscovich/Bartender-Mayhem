@@ -94,6 +94,7 @@ func texture_wall(index:int):
 	var m=ShaderMaterial.new()
 	m.shader=preload("res://scripts/venue_surface.gdshader")
 	m.set_shader_parameter("art",wall_art)
+	m.set_shader_parameter("upper_wall",ShiftState.VENUES[index].wall.darkened(.40))
 	quad.material_override=m;quad.position=Vector3(0,4.2,-6.35)
 	quad.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	architecture.add_child(quad)
@@ -133,13 +134,13 @@ func set_venue(index:int):
 	stone.set_shader_parameter("base_color",Color("#e0daca") if index==2 else (Color("#182631") if index in [0,1,3,7] else Color("#1c2135")))
 	var wood=ShaderMaterial.new()
 	wood.shader=preload("res://scripts/walnut.gdshader")
-	wood.set_shader_parameter("base_color",v.wood)
+	wood.set_shader_parameter("base_color",v.wood.darkened(.23))
 	var led=lit(accent,.45)
 	texture_wall(index)
 	build_realistic_details(index,v,brass)
 	# Stone floor, with individual seams, brushed brass tracks and inset mats.
-	var floor_m=material(v.floor.darkened(.13),.72,.05)
-	var grout=material(v.floor.darkened(.24),.98)
+	var floor_m=material(v.floor.darkened(.32),.72,.05)
+	var grout=material(v.floor.darkened(.39),.98)
 	floor_group=Node3D.new();architecture.add_child(floor_group)
 	mesh_box(floor_group,Vector3(0,-.14,-.80),Vector3(17,.25,13),floor_m)
 	if index==2:
@@ -239,7 +240,7 @@ func frame_camera(s:Vector2):
 	# Match the island to the entire camera width, rather than zooming out to
 	# expose the edges of a fixed scenery model. Keep people and equipment
 	# undistorted: only the counter, floor and position of each station adapt.
-	camera.size=maxf(6.1,11.7/aspect)
+	camera.size=maxf(5.2,9.6/aspect)
 	framed_width=camera.size*aspect
 	var target=Vector3(0,1.76,0.0)
 	var pitch:float=deg_to_rad(28.0 if aspect<1.1 else 17.5)
@@ -257,14 +258,14 @@ func frame_camera(s:Vector2):
 		venue_decor.scale.x=maxf(.73,framed_width*1.04/17.0)
 	if is_instance_valid(venue_wall):
 		var width:float=framed_width*1.05
-		var height:float=maxf(6.8,camera.size*1.25)
+		var art_height:float=clampf(camera.size*.47,3.15,5.4)
+		var height:float=maxf(art_height,camera.size*1.12)
 		venue_wall.mesh.size=Vector2(width,height)
 		venue_wall.position.y=height*.5
 		var art_aspect:float=float(wall_art.get_width())/wall_art.get_height()
-		var wall_aspect:float=width/height
-		var uv_scale:=Vector2(minf(1.0,wall_aspect/art_aspect),minf(1.0,art_aspect/wall_aspect))
+		var uv_scale:=Vector2(width/(art_height*art_aspect),height/art_height)
 		venue_wall.material_override.set_shader_parameter("cover_scale",uv_scale)
-		venue_wall.material_override.set_shader_parameter("cover_offset",Vector2((1.-uv_scale.x)*.5,(1.-uv_scale.y)*.36))
+		venue_wall.material_override.set_shader_parameter("cover_offset",Vector2((1.-uv_scale.x)*.5,1.-uv_scale.y))
 	for i in range(column_groups.size()):
 		column_groups[i].position.x=(-1.0 if i==0 else 1.0)*framed_width*.49
 func lane_x(index:int)->float:
@@ -285,12 +286,12 @@ func make_patron(c:Dictionary)->Node3D:
 	shadow.mesh=plane;shadow.material_override=shadow_mat;shadow.position.y=.038
 	shadow.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	person.add_child(shadow)
-	var variant:int=int(c.patron)%2
+	var variant:int=(int(c.patron)+int(c.id))%2
 	var key:=str(theme_index)+":"+str(variant)
 	if not patron_art.has(key):patron_art[key]=load("res://assets/realistic/patron_%d_%d.webp"%[theme_index,variant])
 	var figure:=Sprite3D.new();figure.name="RenderedPatron"
 	figure.texture=patron_art[key]
-	var height:float=2.36 if variant==0 else 2.23
+	var height:float=2.46 if variant==0 else 2.35
 	figure.pixel_size=height/float(figure.texture.get_height())
 	figure.position.y=height*.5+.04
 	figure.billboard=BaseMaterial3D.BILLBOARD_FIXED_Y

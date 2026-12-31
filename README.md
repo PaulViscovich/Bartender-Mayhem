@@ -1,4 +1,4 @@
-# Last Call: Bartender Mayhem · v0.4.5
+# Last Call: Bartender Mayhem · v0.4.6
 PAVSoftworks original fast-paced cocktail-service arcade game for Android and web, built in Godot 4.8.
 
 ## Eight venues, each with a distinct original soundtrack
