@@ -8,9 +8,14 @@ const DRINKS = [
 	{"name":"Mint Spark","short":"MINT","note":"Fresh mint","color":Color("#50eca6")}
 ]
 const VENUES = [
-	{"name":"The Copper Room","tag":"OPENING NIGHT","duration":75.0,"spawn":2.65,"patience":12.0,"accent":Color("#5af2d2"),"light":Color("#ffe0a6"),"wall":Color("#321d16"),"wood":Color("#55341f")},
-	{"name":"Neon District","tag":"AFTER HOURS","duration":80.0,"spawn":2.05,"patience":10.0,"accent":Color("#ce6bff"),"light":Color("#aecbff"),"wall":Color("#201637"),"wood":Color("#272238")},
-	{"name":"Skyline Club","tag":"FINAL RUSH","duration":90.0,"spawn":1.50,"patience":8.0,"accent":Color("#78ccff"),"light":Color("#ffbac9"),"wall":Color("#182a41"),"wood":Color("#3a2633")}
+	{"name":"Wild West Saloon","tag":"HONKY-TONK","music":"Fast honky-tonk piano","track":"saloon","description":"Prairie timber & brass","duration":75.0,"spawn":2.65,"patience":12.0,"accent":Color("#eab56c"),"light":Color("#ffe0ab"),"wall":Color("#42291a"),"wood":Color("#784a2c"),"floor":Color("#4a3020")},
+	{"name":"Irish Pub","tag":"CELTIC ROCK","music":"Upbeat Celtic rock","track":"irish","description":"Oak, emerald tile & old brass","duration":77.0,"spawn":2.45,"patience":11.6,"accent":Color("#77daa9"),"light":Color("#ffe8ba"),"wall":Color("#173b30"),"wood":Color("#503025"),"floor":Color("#234134")},
+	{"name":"1950s Diner","tag":"ROCKABILLY","music":"Rockabilly","track":"diner","description":"Chrome, cherry red & checkerboard","duration":79.0,"spawn":2.3,"patience":11.2,"accent":Color("#ff7886"),"light":Color("#fff4e0"),"wall":Color("#8dc7c6"),"wood":Color("#c53849"),"floor":Color("#c1d6d0")},
+	{"name":"Beach Tiki Bar","tag":"SURF ROCK","music":"Tropical surf rock","track":"tiki","description":"Bamboo, palms & tropical d\u00e9cor","duration":81.0,"spawn":2.15,"patience":10.8,"accent":Color("#ffd571"),"light":Color("#ffe9bd"),"wall":Color("#255f61"),"wood":Color("#a87336"),"floor":Color("#805c34")},
+	{"name":"Biker Bar","tag":"HARD ROCK","music":"Hard rock","track":"biker","description":"Brick, steel & vintage garage","duration":83.0,"spawn":2.0,"patience":10.4,"accent":Color("#ff8952"),"light":Color("#ffca99"),"wall":Color("#3a2725"),"wood":Color("#34383c"),"floor":Color("#373338")},
+	{"name":"Neon Nightclub","tag":"EDM","music":"High-energy EDM","track":"neon","description":"LED strips, glass & dark steel","duration":85.0,"spawn":1.85,"patience":10.0,"accent":Color("#ee79fb"),"light":Color("#c5b8ff"),"wall":Color("#211638"),"wood":Color("#272238"),"floor":Color("#24253e")},
+	{"name":"Space Cantina","tag":"SYNTHWAVE","music":"Futuristic synthwave","track":"space","description":"Metal bulkheads & star windows","duration":87.0,"spawn":1.7,"patience":9.5,"accent":Color("#68e7ff"),"light":Color("#afddff"),"wall":Color("#192b45"),"wood":Color("#384a60"),"floor":Color("#243f52")},
+	{"name":"Oktoberfest","tag":"BAVARIAN PARTY","music":"Fast Bavarian party music","track":"oktober","description":"Festhall timber, pennants & barrels","duration":90.0,"spawn":1.5,"patience":9.0,"accent":Color("#ffca75"),"light":Color("#fff0c1"),"wall":Color("#385477"),"wood":Color("#8a5432"),"floor":Color("#634a38")},
 ]
 var rng=RandomNumberGenerator.new()
 var mode:String="career"
@@ -30,7 +35,7 @@ var state:String="menu"
 var events:Array[Dictionary]=[]
 func start(game_mode:String, index:int=0, carry:bool=false):
 	mode=game_mode
-	venue=clampi(index,0,2)
+	venue=clampi(index,0,VENUES.size()-1)
 	state="playing"
 	if not carry:
 		score=0;combo=0;top_combo=0;served=0

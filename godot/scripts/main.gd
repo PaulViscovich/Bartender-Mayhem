@@ -13,6 +13,16 @@ var view:SubViewport
 var lounge:LoungeScene
 var game_hud:Control
 var menu:Control
+var venue_picker:Control
+var venue_cards:Array[Button]=[]
+var venue_names:Array[Label]=[]
+var venue_styles:Array[Label]=[]
+var venue_notes:Array[Label]=[]
+var venue_stripes:Array[ColorRect]=[]
+var picker_title:Label
+var picker_sub:Label
+var picker_back:Button
+var selected_mode:String="career"
 var overlay:Control
 var modal_box:Panel
 var modal_content:VBoxContainer
@@ -39,6 +49,7 @@ var misses_value:Label
 var combo_caption:Label
 var combo_value:Label
 var pause_button:Button
+var mute_button:Button
 var pause_marks:Array[ColorRect]=[]
 var station_buttons:Array[Button]=[]
 var station_pointers:Array[ProgressBar]=[]
@@ -57,6 +68,14 @@ var toast_time:float=0.0
 var overlay_kind:String=""
 var saved_best:int=0
 var effects_volume:float=.8
+var music_volume:float=.65
+var ambience_volume:float=.28
+var muted:bool=false
+var music_player:AudioStreamPlayer
+var ambience_player:AudioStreamPlayer
+var music_key:String=""
+var track_streams:Dictionary={}
+var venue_fx_streams:Dictionary={}
 var high_detail:bool=true
 var players:Dictionary={}
 var audio_samples:Dictionary={}
@@ -77,6 +96,7 @@ func _ready():
 	lounge.set_quality(high_detail)
 	build_hud()
 	build_menu()
+	build_venue_picker()
 	build_overlay()
 	setup_sound()
 	resized.connect(layout)
@@ -90,10 +110,12 @@ func _ready():
 		run_smoke_test();return
 	if preview_path!="":
 		preview_mode=true
-		if not "--menu-preview" in args:
+		if "--venue-picker-preview" in args:show_venues("career")
+		elif "--settings-preview" in args:show_settings()
+		elif not "--menu-preview" in args:
 			var venue:int=0
 			for a in args:
-				if a.begins_with("--venue="):venue=clampi(int(a.trim_prefix("--venue=")),0,2)
+				if a.begins_with("--venue="):venue=clampi(int(a.trim_prefix("--venue=")),0,ShiftState.VENUES.size()-1)
 			start_game("career",venue)
 			for i in range(14):shift.tick(.2)
 			lounge.sync(shift,0.0)
@@ -144,7 +166,8 @@ func build_hud():
 	misses_value=text_label("○ ○ ○",22,AMBER,HORIZONTAL_ALIGNMENT_CENTER);header.add_child(misses_value)
 	combo_caption=text_label("COMBO",13,MUTED,HORIZONTAL_ALIGNMENT_CENTER);header.add_child(combo_caption)
 	combo_value=text_label("×1",27,CYAN,HORIZONTAL_ALIGNMENT_CENTER);header.add_child(combo_value)
-	pause_button=button("",pause_shift);header.add_child(pause_button)
+	pause_button=button("",pause_shift);pause_button.tooltip_text="Pause";header.add_child(pause_button)
+	mute_button=button("MUTE",toggle_mute);header.add_child(mute_button);update_mute_button()
 	for i in range(2):
 		var mark=ColorRect.new();mark.color=INK;mark.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		pause_button.add_child(mark);pause_marks.append(mark)
@@ -193,18 +216,75 @@ func build_menu():
 	menu_title=text_label("LAST CALL!",86,INK);menu_title.add_theme_color_override("font_shadow_color",Color("#000000b0"));menu_title.add_theme_constant_override("shadow_offset_y",5);menu.add_child(menu_title)
 	menu_sub=text_label("BARTENDER MAYHEM",29,CYAN);menu.add_child(menu_sub)
 	menu_pitch=text_label("Three stations. One bartender.\nZero room for mistakes.",20,INK);menu.add_child(menu_pitch)
-	menu_actions.append(button("CAREER  ·  Work the city’s bars",start_game.bind("career",0,false),true))
-	menu_actions.append(button("ENDLESS RUSH  ·  High-score challenge",start_game.bind("endless",1,false)))
-	menu_actions.append(button("PRACTICE  ·  Learn behind the bar",start_game.bind("practice",0,false)))
+	menu_actions.append(button("CAREER  ·  Work the city’s bars",show_venues.bind("career"),true))
+	menu_actions.append(button("ENDLESS RUSH  ·  High-score challenge",show_venues.bind("endless")))
+	menu_actions.append(button("PRACTICE  ·  Learn behind the bar",show_venues.bind("practice")))
 	for b in menu_actions:menu.add_child(b)
 	menu_help=button("HOW TO PLAY",show_help);menu.add_child(menu_help)
 	menu_settings=button("SETTINGS",show_settings);menu.add_child(menu_settings)
 	menu_best=text_label("",18,AMBER);menu.add_child(menu_best)
+func build_venue_picker():
+	venue_picker=Control.new();add_child(venue_picker)
+	var bg=ColorRect.new();bg.color=BG;bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);bg.mouse_filter=Control.MOUSE_FILTER_IGNORE;venue_picker.add_child(bg)
+	picker_title=text_label("CHOOSE A VENUE",37,CYAN);venue_picker.add_child(picker_title)
+	picker_sub=text_label("Choose your shift",19,MUTED);venue_picker.add_child(picker_sub)
+	picker_back=button("BACK",show_menu);venue_picker.add_child(picker_back)
+	for i in range(ShiftState.VENUES.size()):
+		var v:Dictionary=ShiftState.VENUES[i]
+		var card:Button=button("",choose_venue.bind(i))
+		card.add_theme_stylebox_override("normal",style(v.wall.darkened(.46),v.accent.darkened(.22),15))
+		card.add_theme_stylebox_override("hover",style(v.wall.lightened(.1),v.accent,15))
+		venue_picker.add_child(card);venue_cards.append(card)
+		var stripe=ColorRect.new();stripe.color=v.accent;stripe.mouse_filter=Control.MOUSE_FILTER_IGNORE;card.add_child(stripe);venue_stripes.append(stripe)
+		var nam=text_label(v.name,25,INK);card.add_child(nam);venue_names.append(nam)
+		var music=text_label(v.music,17,v.accent);card.add_child(music);venue_styles.append(music)
+		var desc=text_label(v.description,16,MUTED);card.add_child(desc);venue_notes.append(desc)
+	venue_picker.hide()
+func show_venues(mode:String):
+	selected_mode=mode
+	picker_sub.text=mode.to_upper().replace("ENDLESS","ENDLESS RUSH")+"  •  Select any venue"
+	menu.hide();overlay.hide();venue_picker.show();layout()
+	play_music("menu")
+func choose_venue(index:int):
+	start_game(selected_mode,index,false)
+func layout_picker(area:Rect2,portrait:bool,u:float):
+	place(venue_picker,0,0,size.x,size.y)
+	var pad:float=maxf(8,18*u)
+	var gap:float=maxf(5,12*u)
+	var head:float=minf(82*u,area.size.y*.16)
+	var backw:float=minf(115*u,area.size.x*.23)
+	var x:float=area.position.x+pad
+	var y:float=area.position.y+pad
+	var w:float=area.size.x-2*pad
+	fit_menu_font(picker_title,34*u,w-backw-gap);place(picker_title,x,y,w-backw-gap,head*.60)
+	fit_menu_font(picker_sub,17*u,w-backw-gap);place(picker_sub,x,y+head*.60,w-backw-gap,head*.40)
+	font(picker_back,19*u);place(picker_back,x+w-backw,y,backw,head*.90)
+	var cols:int=2 if portrait else 4
+	var rows:int=4 if portrait else 2
+	var cw:float=(w-(cols-1)*gap)/cols
+	var ch:float=(area.size.y-2*pad-head-gap-(rows-1)*gap)/rows
+	for i in range(venue_cards.size()):
+		var card:Button=venue_cards[i]
+		place(card,x+(i%cols)*(cw+gap),y+head+gap+floori(float(i)/cols)*(ch+gap),cw,ch)
+		var inset:float=maxf(7,12*u)
+		place(venue_stripes[i],inset,inset,cw-2*inset,maxf(3,5*u))
+		var top:float=inset+maxf(3,5*u)+maxf(3,6*u)
+		var spare:float=ch-top-inset
+		var nam:Label=venue_names[i]
+		var music:Label=venue_styles[i]
+		var desc:Label=venue_notes[i]
+		fit_menu_font(nam,24*u,cw-2*inset);fit_menu_font(music,17*u,cw-2*inset)
+		fit_menu_font(desc,14*u,cw-2*inset)
+		var nh:float=maxf(nam.get_combined_minimum_size().y,minf(spare*.36,34*u))
+		var mh:float=maxf(music.get_combined_minimum_size().y,minf(spare*.31,27*u))
+		place(nam,inset,top,cw-2*inset,nh);place(music,inset,top+nh,cw-2*inset,mh)
+		desc.visible=spare-nh-mh>=desc.get_combined_minimum_size().y
+		if desc.visible:place(desc,inset,top+nh+mh,cw-2*inset,spare-nh-mh)
 func build_overlay():
 	overlay=Control.new();overlay.mouse_filter=Control.MOUSE_FILTER_STOP;add_child(overlay)
 	var shade=ColorRect.new();shade.color=Color("#050b14df");shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);overlay.add_child(shade)
 	modal_box=Panel.new();modal_box.add_theme_stylebox_override("panel",style(Color("#162635"),Color("#40757d"),18));overlay.add_child(modal_box)
-	modal_content=VBoxContainer.new();modal_content.add_theme_constant_override("separation",12);modal_box.add_child(modal_content)
+	modal_content=VBoxContainer.new();modal_content.add_theme_constant_override("separation",7);modal_box.add_child(modal_content)
 	overlay.hide()
 func safe_insets(sz:Vector2)->Vector4:
 	var simulate:bool="--safe-preview" in OS.get_cmdline_user_args() or preview_path!=""
@@ -238,6 +318,7 @@ func layout():
 	layout_hud(Rect2(sl,st,w,h),portrait,u)
 	# Shared menu layout is measured from actual font metrics, not fixed title offsets.
 	layout_menu(Rect2(sl,st,w,h),portrait,u)
+	layout_picker(Rect2(sl,st,w,h),portrait,u)
 	layout_modal()
 	refresh_bubbles()
 func fit_hud_font(c:Control,requested:float,width:float,samples:Array=[]):
@@ -286,13 +367,14 @@ func layout_hud(area:Rect2,portrait:bool,u:float):
 	var fh:float=2*pad+sh+float(drink_rows)*dh+float(drink_rows)*gap
 	var hh:float=maxf(49,68*q)
 	place(header,sl,st,w,hh)
-	var pausew:float=maxf(38,56*q)
+	var pausew:float=maxf(34,52*q)
+	var mutew:float=maxf(39,64*q)
 	var header_space:float=maxf(50,w-2*pad)
 	var vx:float=(.265 if portrait else .27)*header_space
-	var statw:float=(header_space-vx-pausew-gap)/(3.0 if portrait else 4.0)
+	var statw:float=(header_space-vx-pausew-mutew-2*gap)/(3.0 if portrait else 4.0)
 	venue_caption.clip_text=true;venue_value.clip_text=true
 	fit_hud_font(venue_caption,12*q,vx,["CAREER","ENDLESS","PRACTICE"])
-	fit_hud_font(venue_value,(19 if portrait else 22)*q,vx,["The Copper Room","Neon District","Skyline Club"])
+	fit_hud_font(venue_value,(19 if portrait else 22)*q,vx,ShiftState.VENUES.map(func(v):return v.name))
 	var caption_h:float=maxf(18*q,hud_label_height(venue_caption,18*q))
 	place(venue_caption,pad,3*q,vx,caption_h)
 	place(venue_value,pad,caption_h+5*q,vx,hh-caption_h-7*q)
@@ -310,6 +392,7 @@ func layout_hud(area:Rect2,portrait:bool,u:float):
 		place(values[i],x,caption_h+5*q,statw,hh-caption_h-7*q)
 	var pauseh:float=minf(hh-8*q,maxf(37,50*q))
 	place(pause_button,w-pausew-pad,(hh-pauseh)*.5,pausew,pauseh)
+	font(mute_button,maxf(11,15*q));place(mute_button,w-pausew-pad-gap-mutew,(hh-pauseh)*.5,mutew,pauseh)
 	var mark_w:float=maxf(3,4*q);var mark_h:float=maxf(12,21*q);var mark_gap:float=maxf(3,4*q)
 	for i in range(2):
 		place(pause_marks[i],(pausew-2*mark_w-mark_gap)*.5+i*(mark_w+mark_gap),(pauseh-mark_h)*.5,mark_w,mark_h)
@@ -488,17 +571,30 @@ func modal_start(kind:String,headline:String,body:String=""):
 		modal_content.add_child(txt)
 	overlay.show()
 func modal_button(s:String,action:Callable,primary:bool=false):
-	var u:float=clampf(minf(size.x,size.y)/720.0,.75,1.8)
-	var b=button(s,action,primary);font(b,18*u);b.custom_minimum_size.y=44*u;modal_content.add_child(b)
+	var u:float=clampf(minf(size.x,size.y)/720.0,.55,1.8)
+	var b=button(s,action,primary);font(b,18*u);b.custom_minimum_size.y=38*u;modal_content.add_child(b)
 func show_help():
 	modal_start("help","Behind the bar","1. Select one of three stations.\n2. Match the customer’s requested drink.\n3. Serve before the patience bar expires.\nCorrect orders earn points and combo tips. Three missed customers end a regular shift.\nKeyboard: 1–3 to select, Q W E R for drinks.\nPractice has unlimited time and no strikes.")
 	modal_button("GOT IT",close_modal,true);layout_modal()
+func volume_row(label:String,bus:String,value:float):
+	var u:float=clampf(minf(size.x,size.y)/720.0,.75,1.8)
+	var row=HBoxContainer.new();row.custom_minimum_size.y=30*u;row.add_theme_constant_override("separation",roundi(9*u));modal_content.add_child(row)
+	var title=text_label(label,roundi(17*u),INK);title.custom_minimum_size.x=112*u;row.add_child(title)
+	var slide=HSlider.new();slide.min_value=0;slide.max_value=1;slide.step=.05;slide.value=value;slide.size_flags_horizontal=Control.SIZE_EXPAND_FILL;row.add_child(slide)
+	var pct=text_label(str(roundi(value*100))+"%",roundi(16*u),CYAN,HORIZONTAL_ALIGNMENT_RIGHT);pct.custom_minimum_size.x=45*u;row.add_child(pct)
+	slide.value_changed.connect(func(val:float):
+		match bus:
+			"Music":music_volume=val
+			"Effects":effects_volume=val
+			"Ambience":ambience_volume=val
+		pct.text=str(roundi(val*100))+"%";apply_audio_mix();save_settings()
+	)
 func show_settings():
-	modal_start("settings","Audio & graphics","Godot 4.8 • High-resolution real-time 3D\nSound effects")
-	var slide=HSlider.new();slide.min_value=0;slide.max_value=1;slide.step=.05;slide.value=effects_volume
-	slide.custom_minimum_size.y=34
-	slide.value_changed.connect(func(val:float):effects_volume=val;save_settings())
-	modal_content.add_child(slide)
+	modal_start("settings","Audio & graphics")
+	volume_row("Music","Music",music_volume)
+	volume_row("Sound effects","Effects",effects_volume)
+	volume_row("Bar ambience","Ambience",ambience_volume)
+	modal_button("UNMUTE ALL" if muted else "MUTE ALL",func():toggle_mute();show_settings())
 	modal_button("GRAPHICS: "+("HIGH RESOLUTION" if high_detail else "PERFORMANCE"),toggle_quality)
 	modal_button("DONE",close_modal,true);layout_modal()
 func toggle_quality():
@@ -513,6 +609,7 @@ func close_modal():
 func pause_shift():
 	if shift.state!="playing":return
 	shift.state="paused";pause_panel()
+	if is_instance_valid(ambience_player):ambience_player.stream_paused=true
 func pause_panel():
 	modal_start("pause","PAUSED","Take a breath. Your customers can wait.")
 	modal_button("RESUME SHIFT",resume_shift,true)
@@ -520,11 +617,14 @@ func pause_panel():
 	modal_button("MAIN MENU",show_menu);layout_modal()
 func resume_shift():
 	shift.state="playing";overlay.hide();overlay_kind=""
+	if is_instance_valid(ambience_player):ambience_player.stream_paused=false
 func show_menu():
-	shift.state="menu";game_hud.hide();world.hide();view.render_target_update_mode=SubViewport.UPDATE_DISABLED;menu.show();overlay.hide();overlay_kind=""
+	shift.state="menu";game_hud.hide();world.hide();view.render_target_update_mode=SubViewport.UPDATE_DISABLED;menu.show();venue_picker.hide();overlay.hide();overlay_kind=""
+	play_music("menu");stop_ambience()
 	menu_best.text="PERSONAL BEST  ·  "+str(saved_best)
 func start_game(mode:String,venue:int=0,carry:bool=false):
 	shift.start(mode,venue,carry)
+	venue=shift.venue;venue_picker.hide();play_music(ShiftState.VENUES[venue].track);start_ambience()
 	lounge.clear_customers();lounge.set_venue(venue)
 	world.show();view.render_target_update_mode=SubViewport.UPDATE_ALWAYS;game_hud.show();menu.hide();overlay.hide();overlay_kind=""
 	layout()
@@ -618,12 +718,13 @@ func process_events():
 				show_result(event.win)
 	shift.events.clear()
 func show_result(win:bool):
+	stop_ambience()
 	if shift.score>saved_best:
 		saved_best=shift.score;save_settings()
-	var advance:bool=win and shift.mode=="career" and shift.venue<2
+	var advance:bool=win and shift.mode=="career" and shift.venue<ShiftState.VENUES.size()-1
 	modal_start("result","SHIFT COMPLETE!" if win else "SHIFT OVER","SCORE  "+str(shift.score)+"\nDRINKS SERVED  "+str(shift.served)+"\nBEST COMBO  ×"+str(shift.top_combo)+"\nPERSONAL BEST  "+str(saved_best))
 	if advance:modal_button("NEXT VENUE",start_game.bind(shift.mode,shift.venue+1,true),true)
-	else:modal_button("PLAY AGAIN",start_game.bind(shift.mode,0,false),true)
+	else:modal_button("PLAY AGAIN",start_game.bind(shift.mode,shift.venue,false),true)
 	modal_button("MAIN MENU",show_menu);layout_modal()
 func _process(delta:float):
 	if preview_mode:return
@@ -642,8 +743,9 @@ func _unhandled_key_input(event:InputEvent):
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode==KEY_ESCAPE:
 			if shift.state=="playing":pause_shift()
+			elif overlay.visible:close_modal() if overlay_kind!="pause" else resume_shift()
 			elif shift.state=="paused":resume_shift()
-			elif overlay.visible:close_modal()
+			elif venue_picker.visible:show_menu()
 			get_viewport().set_input_as_handled()
 		if shift.state=="playing":
 			var keys=[KEY_1,KEY_2,KEY_3];var recipes=[KEY_Q,KEY_W,KEY_E,KEY_R]
@@ -655,6 +757,7 @@ func _notification(what:int):
 		if shift.state=="playing":pause_shift()
 		elif shift.state=="paused" or shift.state=="complete" or shift.state=="lost":show_menu()
 		elif overlay.visible:close_modal()
+		elif venue_picker.visible:show_menu()
 		else:
 			var t:int=Time.get_ticks_msec()
 			if t-last_back<2000:get_tree().quit()
@@ -664,14 +767,57 @@ func _load_save():
 	if cfg.load("user://bartender-mayhem.cfg")==OK:
 		saved_best=int(cfg.get_value("stats","best",0))
 		effects_volume=float(cfg.get_value("audio","effects",.8))
+		music_volume=float(cfg.get_value("audio","music",.65))
+		ambience_volume=float(cfg.get_value("audio","ambience",.28))
+		muted=bool(cfg.get_value("audio","muted",false))
 		high_detail=bool(cfg.get_value("display","high",true))
 func save_settings():
 	var cfg=ConfigFile.new()
 	cfg.set_value("stats","best",saved_best);cfg.set_value("audio","effects",effects_volume);cfg.set_value("display","high",high_detail)
+	cfg.set_value("audio","music",music_volume);cfg.set_value("audio","ambience",ambience_volume);cfg.set_value("audio","muted",muted)
 	cfg.save("user://bartender-mayhem.cfg")
 func setup_sound():
+	for name in ["Music","Effects","Ambience"]:
+		if AudioServer.get_bus_index(name)<0:
+			AudioServer.add_bus();AudioServer.set_bus_name(AudioServer.bus_count-1,name)
+	music_player=AudioStreamPlayer.new();music_player.bus="Music";add_child(music_player)
+	ambience_player=AudioStreamPlayer.new();ambience_player.bus="Ambience";add_child(ambience_player)
 	for key in ["serve","miss","select"]:
-		var p=AudioStreamPlayer.new();p.stream=make_fx(key);add_child(p);players[key]=p
+		var p=AudioStreamPlayer.new();p.stream=make_fx(key);p.bus="Effects";add_child(p);players[key]=p
+	apply_audio_mix()
+func apply_audio_mix():
+	for entry in [["Music",music_volume],["Effects",effects_volume],["Ambience",ambience_volume]]:
+		var i:int=AudioServer.get_bus_index(entry[0])
+		if i>=0:
+			AudioServer.set_bus_volume_db(i,linear_to_db(maxf(.0001,float(entry[1]))))
+			AudioServer.set_bus_mute(i,muted or float(entry[1])<=0)
+func update_mute_button():
+	if is_instance_valid(mute_button):
+		mute_button.text="ON" if muted else "MUTE"
+		mute_button.tooltip_text="Restore sound" if muted else "Mute all audio"
+func toggle_mute():
+	muted=not muted;apply_audio_mix();update_mute_button();save_settings()
+func get_track(key:String,loop:bool=true)->AudioStream:
+	if track_streams.has(key):return track_streams[key]
+	var path:String="res://assets/audio/"+key+".ogg"
+	if not ResourceLoader.exists(path):return null
+	var stream:AudioStream=load(path)
+	if stream is AudioStreamOggVorbis:stream.loop=loop
+	track_streams[key]=stream
+	return stream
+func play_music(key:String):
+	if not is_instance_valid(music_player):return
+	if music_key==key and music_player.playing:return
+	var stream:AudioStream=get_track(key)
+	music_key=key;music_player.stop()
+	if stream!=null:
+		music_player.stream=stream;music_player.volume_db=-3;music_player.play()
+func start_ambience():
+	var stream:AudioStream=get_track("ambience")
+	if stream==null:return
+	ambience_player.stream=stream;ambience_player.stream_paused=false;ambience_player.volume_db=-7;ambience_player.play()
+func stop_ambience():
+	if is_instance_valid(ambience_player):ambience_player.stop()
 func make_fx(kind:String)->AudioStreamWAV:
 	var rate:int=48000
 	var duration:float=.22 if kind=="serve" else .11
@@ -688,8 +834,12 @@ func make_fx(kind:String)->AudioStreamWAV:
 		data.encode_s16(i*4,a);data.encode_s16(i*4+2,a)
 	wave.data=data;return wave
 func play_fx(key:String):
-	if effects_volume<=0 or not players.has(key):return
-	var p:AudioStreamPlayer=players[key];p.volume_db=linear_to_db(maxf(.001,effects_volume));p.play()
+	if muted or effects_volume<=0 or not players.has(key):return
+	var p:AudioStreamPlayer=players[key]
+	if key=="serve":
+		var stream:AudioStream=get_track("fx_"+ShiftState.VENUES[shift.venue].track,false)
+		p.stream=stream if stream!=null else make_fx("serve")
+	p.play()
 func run_smoke_test():
 	preview_mode=true
 	test_menu_layouts()
@@ -712,8 +862,33 @@ func run_smoke_test():
 	pause_shift();assert(shift.state=="paused")
 	resume_shift();assert(shift.state=="playing")
 	show_settings();close_modal()
-	start_game("practice",2)
-	assert(shift.venue==2 and shift.mode=="practice")
+	show_menu()
+	for i in range(ShiftState.VENUES.size()):
+		menu_actions[2].pressed.emit()
+		assert(venue_picker.visible)
+		venue_cards[i].pressed.emit()
+		assert(shift.venue==i and shift.mode=="practice")
+		assert(lounge.venue_decor.get_child_count()>10)
+		assert(music_key==ShiftState.VENUES[i].track)
+		assert(music_player.stream!=null and music_player.stream.loop)
+		var fx:AudioStream=get_track("fx_"+ShiftState.VENUES[i].track,false)
+		assert(fx!=null and not fx.loop)
+		assert(ambience_player.stream!=null and ambience_player.stream.loop)
+		await get_tree().process_frame
+		show_menu()
+	var before:bool=muted
+	toggle_mute();assert(muted!=before)
+	for bus in ["Music","Effects","Ambience"]:
+		assert(AudioServer.is_bus_mute(AudioServer.get_bus_index(bus))==muted)
+	toggle_mute()
+	for sz in [Vector2(360,640),Vector2(720,1280),Vector2(640,360),Vector2(1536,709)]:
+		var area:=Rect2(10,30,sz.x-20,sz.y-55)
+		layout_picker(area,sz.y>sz.x,clampf(minf(sz.x,sz.y)/720.,.75,2.1))
+		for card in venue_cards:assert(area.encloses(card.get_rect()),"Venue card outside safe area: "+str(sz))
+	layout()
+	music_player.stop();ambience_player.stop()
+	await get_tree().process_frame
+	print("PASS: eight live venue cards, distinct 3D architecture, soundtrack selection, audio mute.")
 	assert(safe_insets(Vector2(720,1280)).y>=64 if "--safe-preview" in OS.get_cmdline_user_args() else true)
 	show_menu()
 	print("PASS: Godot scene, safe areas, customer arrivals, station/drink button signals, order meters, scoring, venue transition, settings, and pause.")

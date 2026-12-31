@@ -4,13 +4,13 @@ extends Node3D
 const BASE_COUNTER_WIDTH=10.86
 var lane_positions:Array[float]=[-3.10,0.0,3.10]
 var venue_wall:MeshInstance3D
+var venue_decor:VenueDecor
 var floor_group:Node3D
 var counter_group:Node3D
 var station_groups:Array[Node3D]=[]
 var column_groups:Array[Node3D]=[]
 var frame_size:Vector2=Vector2(1280,500)
 var framed_width:float=11.7
-const BACKDROPS=["res://assets/copper.webp","res://assets/neon.webp","res://assets/skyline.webp"]
 const PATRONS=["res://assets/patron0.webp","res://assets/patron1.webp","res://assets/patron2.webp","res://assets/patron3.webp"]
 var camera:Camera3D
 var architecture:Node3D
@@ -94,16 +94,16 @@ func texture_wall(index:int):
 	var m=material(Color.WHITE)
 	m.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.cull_mode=BaseMaterial3D.CULL_DISABLED
-	if ResourceLoader.exists(BACKDROPS[index]):m.albedo_texture=load(BACKDROPS[index])
-	else:m.albedo_color=ShiftState.VENUES[index].wall
-	quad.material_override=m;quad.position=Vector3(0,3.8,-5.7)
+	m.albedo_color=ShiftState.VENUES[index].wall.darkened(.36)
+	quad.material_override=m;quad.position=Vector3(0,3.8,-6.7)
 	quad.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	architecture.add_child(quad)
 	venue_wall=quad
 func set_venue(index:int):
 	if theme_index==index:return
 	theme_index=index
-	if is_instance_valid(architecture):architecture.queue_free()
+	if is_instance_valid(architecture):
+		remove_child(architecture);architecture.queue_free()
 	architecture=Node3D.new()
 	add_child(architecture)
 	station_groups.clear();column_groups.clear()
@@ -112,20 +112,32 @@ func set_venue(index:int):
 	key_light.light_color=v.light
 	ambient.environment.ambient_light_color=Color("#b3d0db") if index==0 else Color("#c1c1f3")
 	var dark=material(Color("#101922"),.77)
-	var brass=material(Color("#bb8a42") if index!=1 else Color("#a9bbd8"),.28,.82)
+	var brass=material(Color("#bb8a42") if index in [0,1,3,7] else Color("#a9bbd8"),.28,.82)
 	var black=material(Color("#18212b"),.40,.24)
 	var stone=ShaderMaterial.new()
 	stone.shader=preload("res://scripts/polished_top.gdshader")
-	stone.set_shader_parameter("base_color",Color("#182631") if index==0 else Color("#1c2135"))
+	stone.set_shader_parameter("base_color",Color("#e0daca") if index==2 else (Color("#182631") if index in [0,1,3,7] else Color("#1c2135")))
 	var wood=ShaderMaterial.new()
 	wood.shader=preload("res://scripts/walnut.gdshader")
 	wood.set_shader_parameter("base_color",v.wood)
 	var led=lit(accent,1.6)
 	texture_wall(index)
+	venue_decor=VenueDecor.new();architecture.add_child(venue_decor);venue_decor.build(index,v)
 	# Stone floor, with individual seams, brushed brass tracks and inset mats.
-	var floor_m=material(Color("#17242d") if index==0 else Color("#121923"),.54,.10)
+	var floor_m=material(v.floor,.64,.10)
 	floor_group=Node3D.new();architecture.add_child(floor_group)
 	mesh_box(floor_group,Vector3(0,-.14,-.80),Vector3(17,.25,13),floor_m)
+	if index==2:
+		var tiles:=MultiMesh.new()
+		tiles.transform_format=MultiMesh.TRANSFORM_3D
+		var tile_mesh:=BoxMesh.new();tile_mesh.size=Vector3(.97,.022,.97);tile_mesh.material=material(Color("#e3e1d9"),.63,.05)
+		tiles.mesh=tile_mesh;tiles.instance_count=102
+		var n:int=0
+		for x in range(-8,9):
+			for z in range(-6,6):
+				if (x+z)%2==0:
+					tiles.set_instance_transform(n,Transform3D(Basis.IDENTITY,Vector3(x,.008,z)));n+=1
+		var tile_instance:=MultiMeshInstance3D.new();tile_instance.multimesh=tiles;floor_group.add_child(tile_instance)
 	for x in range(-8,9):
 		mesh_box(floor_group,Vector3(float(x),.002,-.8),Vector3(.012,.01,13),dark)
 	for z in range(-6,6):
@@ -138,8 +150,15 @@ func set_venue(index:int):
 		mesh_box(column,Vector3(-side*.20,2.3,-4.82),Vector3(.036,4.3,.08),led)
 	counter_group=Node3D.new();architecture.add_child(counter_group)
 	mesh_box(counter_group,Vector3(0,.49,2.65),Vector3(10.55,.94,1.38),wood)
-	for i in range(56):
-		mesh_box(counter_group,Vector3(-5.13+float(i)*.185,.49,3.36),Vector3(.115,.83,.035),wood)
+	if index in [0,1,3,7]:
+		for i in range(32):
+			mesh_box(counter_group,Vector3(-5.10+float(i)*.329,.49,3.36),Vector3(.19,.83,.035),wood)
+	elif index==2:
+		for i in range(3):mesh_box(counter_group,Vector3(0,.28+i*.22,3.37),Vector3(10.5,.058,.07),brass)
+	else:
+		for i in range(9):
+			mesh_box(counter_group,Vector3(-4.76+float(i)*1.19,.49,3.36),Vector3(1.03,.60,.05),black)
+			mesh_box(counter_group,Vector3(-4.76+float(i)*1.19,.49,3.40),Vector3(.78,.038,.05),led)
 	mesh_box(counter_group,Vector3(0,.105,3.39),Vector3(10.68,.11,.065),brass)
 	mesh_box(counter_group,Vector3(0,.85,3.39),Vector3(10.68,.050,.07),led)
 	mesh_box(counter_group,Vector3(0,1.001,2.65),Vector3(10.86,.14,1.62),stone)
@@ -149,7 +168,7 @@ func set_venue(index:int):
 	for i in range(3):
 		var station=Node3D.new();architecture.add_child(station);station_groups.append(station)
 		var x:float=0.0
-		mesh_box(station,Vector3(x,.017,-1.15),Vector3(2.48,.035,5.2),material(Color("#142a2c") if index==0 else Color("#1c2037"),.9))
+		mesh_box(station,Vector3(x,.017,-1.15),Vector3(2.48,.035,5.2),material(v.floor.darkened(.28),.9))
 		for edge in [-1,1]:
 			var ex:float=x+edge*1.23
 			mesh_box(station,Vector3(ex,.047,-1.15),Vector3(.033,.025,5.2),led)
@@ -178,10 +197,6 @@ func set_venue(index:int):
 		mark.text=str(i+1);mark.font_size=90;mark.pixel_size=.006;mark.modulate=Color("#c5d8da")
 		mark.outline_size=6;mark.position=Vector3(x,.54,3.38)
 		station.add_child(mark)
-	# Subtle wall/wash lighting retains realistic materials in each venue.
-	for x in [-4.5,0.0,4.5]:
-		var strip=mesh_box(architecture,Vector3(x,3.85,-5.46),Vector3(3.2,.035,.08),led)
-		strip.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	frame_camera(frame_size)
 func bottle(parent:Node3D,at:Vector3,col:Color,metal:Material):
 	var glass_mat=material(col,.24,.12)
@@ -209,9 +224,9 @@ func frame_camera(s:Vector2):
 	# Match the island to the entire camera width, rather than zooming out to
 	# expose the edges of a fixed scenery model. Keep people and equipment
 	# undistorted: only the counter, floor and position of each station adapt.
-	camera.size=maxf(5.7,11.7/aspect)
+	camera.size=maxf(6.1,11.7/aspect)
 	framed_width=camera.size*aspect
-	var target=Vector3(0,1.35,0.0)
+	var target=Vector3(0,1.76,0.0)
 	var pitch:float=deg_to_rad(28.0 if aspect<1.1 else 17.5)
 	camera.position=target+Vector3(0,sin(pitch),cos(pitch))*30.0
 	camera.look_at(target)
@@ -223,6 +238,8 @@ func frame_camera(s:Vector2):
 	if is_instance_valid(floor_group):
 		floor_group.scale.x=maxf(1.0,framed_width*1.12/17.0)
 		floor_group.scale.z=maxf(1.25,camera.size/5.7*1.25)
+	if is_instance_valid(venue_decor):
+		venue_decor.scale.x=maxf(.73,framed_width*1.04/17.0)
 	if is_instance_valid(venue_wall):
 		var cover:float=maxf(1.0,maxf(framed_width*1.08/17.2,camera.size*1.28/9.675))
 		venue_wall.scale=Vector3(cover,cover,1.0)
