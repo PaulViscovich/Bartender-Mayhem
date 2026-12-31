@@ -1,4 +1,4 @@
-# Last Call: Bartender Mayhem · v0.2.0
+# Last Call: Bartender Mayhem · v0.2.1
 PAVSoftworks. Original fast-paced cocktail-service arcade game.
 
 ## Native Godot revision

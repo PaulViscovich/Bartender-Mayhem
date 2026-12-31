@@ -172,7 +172,7 @@ func build_menu():
 	menu_image=TextureRect.new();menu_image.texture=preload("res://assets/title.webp");menu_image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;menu_image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED;menu_image.mouse_filter=Control.MOUSE_FILTER_IGNORE;menu.add_child(menu_image)
 	menu_panel=ColorRect.new();menu_panel.color=Color("#061019e9");menu_panel.mouse_filter=Control.MOUSE_FILTER_IGNORE;menu.add_child(menu_panel)
 	menu_brand=text_label("PAVSOFTWORKS  /  ARCADE",18,CYAN);menu.add_child(menu_brand)
-	menu_title=text_label("LAST\nCALL!",105,INK);menu_title.add_theme_color_override("font_shadow_color",Color("#000000b0"));menu_title.add_theme_constant_override("shadow_offset_y",5);menu.add_child(menu_title)
+	menu_title=text_label("LAST CALL!",86,INK);menu_title.add_theme_color_override("font_shadow_color",Color("#000000b0"));menu_title.add_theme_constant_override("shadow_offset_y",5);menu.add_child(menu_title)
 	menu_sub=text_label("BARTENDER MAYHEM",29,CYAN);menu.add_child(menu_sub)
 	menu_pitch=text_label("Three stations. One bartender.\nZero room for mistakes.",20,INK);menu.add_child(menu_pitch)
 	menu_actions.append(button("CAREER  ·  Work the city’s bars",start_game.bind("career",0,false),true))
@@ -256,33 +256,98 @@ func layout():
 	place(instruction,gap,sh+8*u,w-2*gap,18*u);font(instruction,12*u)
 	place(status,sl,st+hh+wh-29*u,w,26*u);font(status,14.5*u)
 	place(toast,sl,st+hh+8*u,w,42*u);font(toast,27*u)
-	# Menu imagery keeps clear of the buttons; a deep glass panel forms the readable side.
-	place(menu_image,sl,st,w,h)
-	var mw:float=w if portrait else minf(w*.50,670.0*u)
-	var my:float=st+(h*.45 if portrait else 0)
-	var mh:float=h-(my-st)
-	place(menu_panel,sl,my,mw,mh)
-	var margin:float=24*u
-	var cx:float=sl+margin;var cw:float=mw-2*margin
-	var cy:float=my+16*u
-	place(menu_brand,cx,cy,cw,23*u);font(menu_brand,15*u)
-	var title_h:float=minf((142 if portrait else 190)*u,mh*.3)
-	place(menu_title,cx,cy+30*u,cw,title_h);font(menu_title,minf((65 if portrait else 86)*u,title_h*.49))
-	place(menu_sub,cx,cy+title_h+31*u,cw,33*u);font(menu_sub,22*u)
-	place(menu_pitch,cx,cy+title_h+68*u,cw,43*u);font(menu_pitch,17*u)
-	var bottom:float=my+mh-10*u
-	var action_top:float=cy+title_h+116*u
-	var bh:float=clampf((bottom-action_top-72*u)/3.0,34*u,58*u)
-	if action_top+bh*3+72*u>bottom:action_top=bottom-bh*3-72*u
-	for i in range(menu_actions.size()):
-		place(menu_actions[i],cx,action_top+i*(bh+5*u),cw,bh)
-		font(menu_actions[i],(17 if portrait else 18)*u)
-	var sy:float=action_top+3*(bh+5*u)
-	place(menu_help,cx,sy,cw*.49,31*u);font(menu_help,12*u)
-	place(menu_settings,cx+cw*.51,sy,cw*.49,31*u);font(menu_settings,12*u)
-	place(menu_best,cx,sy+34*u,cw,24*u);font(menu_best,14*u)
+	# Shared menu layout is measured from actual font metrics, not fixed title offsets.
+	layout_menu(Rect2(sl,st,w,h),portrait,u)
 	layout_modal()
 	refresh_bubbles()
+func fit_menu_font(c:Control,requested:float,width:float):
+	var face:Font=c.get_theme_font("font")
+	var n:int=maxi(11,roundi(requested))
+	var padding:float=20.0 if c is Button else 2.0
+	for line in c.text.split("\n"):
+		while n>11 and face.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,n).x>width-padding:
+			n-=1
+	font(c,n)
+func menu_row_height(c:Control,minimum:float)->float:
+	return maxf(minimum,c.get_combined_minimum_size().y+2.0)
+func layout_menu(area:Rect2,portrait:bool,u:float):
+	var w:float=area.size.x
+	var h:float=area.size.y
+	var sl:float=area.position.x
+	var st:float=area.position.y
+	place(menu_image,sl,st,w,h)
+	var mw:float=w if portrait else minf(w*.56,690.0*u)
+	var scale:float=minf(u,h/530.0)
+	scale=maxf(scale,.4)
+	var margin:float=0
+	var cw:float=0
+	var heights:Array[float]=[]
+	var spaces:Array[float]=[]
+	var content_h:float=0
+	for attempt in range(12):
+		margin=minf(24.0*scale,mw*.06)
+		cw=mw-2*margin
+		fit_menu_font(menu_brand,15*scale,cw)
+		fit_menu_font(menu_title,(70 if portrait else 86)*scale,cw)
+		fit_menu_font(menu_sub,23*scale,cw)
+		fit_menu_font(menu_pitch,17*scale,cw)
+		for b in menu_actions:fit_menu_font(b,18*scale,cw)
+		var half:float=(cw-10*scale)*.5
+		fit_menu_font(menu_help,14*scale,half)
+		fit_menu_font(menu_settings,14*scale,half)
+		fit_menu_font(menu_best,14*scale,cw)
+		heights=[
+			menu_row_height(menu_brand,23*scale),
+			menu_row_height(menu_title,92*scale if not portrait else 76*scale),
+			menu_row_height(menu_sub,30*scale),
+			menu_row_height(menu_pitch,48*scale),
+			menu_row_height(menu_actions[0],54*scale),
+			menu_row_height(menu_actions[1],54*scale),
+			menu_row_height(menu_actions[2],54*scale),
+			maxf(menu_row_height(menu_help,36*scale),menu_row_height(menu_settings,36*scale)),
+			menu_row_height(menu_best,24*scale)
+		]
+		spaces=[8*scale,3*scale,8*scale,16*scale,6*scale,6*scale,9*scale,8*scale,0]
+		content_h=0
+		for i in range(heights.size()):content_h+=heights[i]+spaces[i]
+		if content_h+2*margin<=h:break
+		scale*=.9
+	var panel_top:float=st
+	if portrait:
+		panel_top=st+maxf(0,minf(h*.44,h-content_h-2*margin))
+	var panel_h:float=st+h-panel_top
+	place(menu_panel,sl,panel_top,mw,panel_h)
+	var cx:float=sl+margin
+	var cy:float=panel_top+maxf(margin,(panel_h-content_h)*.5)
+	var rows:Array[Control]=[menu_brand,menu_title,menu_sub,menu_pitch,menu_actions[0],menu_actions[1],menu_actions[2]]
+	for i in range(rows.size()):
+		place(rows[i],cx,cy,cw,heights[i])
+		cy+=heights[i]+spaces[i]
+	var half:float=(cw-10*scale)*.5
+	place(menu_help,cx,cy,half,heights[7])
+	place(menu_settings,cx+half+10*scale,cy,half,heights[7])
+	cy+=heights[7]+spaces[7]
+	place(menu_best,cx,cy,cw,heights[8])
+func test_menu_layouts():
+	# Actual shared controls are checked at narrow, tall, wide and tablet ratios.
+	var dimensions:Array[Vector2]=[Vector2(720,1280),Vector2(720,1600),Vector2(900,1200),Vector2(1280,720),Vector2(1498,894),Vector2(1600,720),Vector2(1024,768),Vector2(640,360),Vector2(360,640)]
+	for sz in dimensions:
+		for simulate_safe in [false,true]:
+			var ins:Vector4=Vector4(0,0,0,0)
+			if simulate_safe:ins=Vector4(10,54 if sz.y>sz.x else 30,10,25)
+			var area:=Rect2(ins.x,ins.y,sz.x-ins.x-ins.z,sz.y-ins.y-ins.w)
+			layout_menu(area,area.size.y>area.size.x,clampf(minf(sz.x,sz.y)/720.0,.75,2.1))
+			var rows:Array[Control]=[menu_brand,menu_title,menu_sub,menu_pitch,menu_actions[0],menu_actions[1],menu_actions[2],menu_help,menu_best]
+			for i in range(rows.size()):
+				var c:Control=rows[i]
+				assert(c.size.y>=c.get_combined_minimum_size().y,"Menu text height at "+str(sz)+": "+c.text)
+				assert(c.size.x+.5>=c.get_combined_minimum_size().x,"Menu text width at "+str(sz)+": "+c.text)
+				assert(area.encloses(c.get_rect()),"Menu safe-area bounds at "+str(sz)+": "+c.text)
+				if i>0:assert(rows[i-1].get_rect().end.y<=c.position.y+.1,"Menu row overlap at "+str(sz)+": "+c.text)
+			assert(area.encloses(menu_settings.get_rect()))
+			assert(menu_help.get_rect().end.x<=menu_settings.position.x)
+			print("PASS menu layout: ",sz," safe=",simulate_safe)
+	layout()
 func layout_modal():
 	if not is_instance_valid(overlay):return
 	var sz:Vector2=size
@@ -495,6 +560,7 @@ func play_fx(key:String):
 	var p:AudioStreamPlayer=players[key];p.volume_db=linear_to_db(maxf(.001,effects_volume));p.play()
 func run_smoke_test():
 	preview_mode=true
+	test_menu_layouts()
 	start_game("career")
 	for i in range(15):
 		shift.tick(.2);lounge.sync(shift,.2);refresh()
