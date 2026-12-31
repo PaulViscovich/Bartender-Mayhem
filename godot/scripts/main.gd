@@ -41,6 +41,11 @@ var combo_value:Label
 var pause_button:Button
 var station_buttons:Array[Button]=[]
 var station_pointers:Array[ProgressBar]=[]
+var station_titles:Array[Label]=[]
+var station_orders:Array[Label]=[]
+var drink_titles:Array[Label]=[]
+var drink_notes:Array[Label]=[]
+var hud_scale:float=1.0
 var drink_buttons:Array[Button]=[]
 var drink_bubbles:Array[Panel]=[]
 var bubble_texts:Array[Label]=[]
@@ -48,7 +53,6 @@ var bubble_meters:Array[ProgressBar]=[]
 var status:Label
 var toast:Label
 var toast_time:float=0.0
-var instruction:Label
 var overlay_kind:String=""
 var saved_best:int=0
 var effects_volume:float=.8
@@ -93,6 +97,7 @@ func _ready():
 			for i in range(14):shift.tick(.2)
 			lounge.sync(shift,0.0)
 			refresh()
+			toast.hide()
 			preview_mode=true
 		await get_tree().process_frame
 		await get_tree().process_frame
@@ -103,6 +108,9 @@ func _ready():
 func style(color:Color,edge:Color=BORDER,radius:int=10)->StyleBoxFlat:
 	var b=StyleBoxFlat.new()
 	b.bg_color=color;b.border_color=edge;b.set_border_width_all(1);b.set_corner_radius_all(radius);b.set_content_margin_all(8)
+	return b
+func meter_style(color:Color,radius:int=4)->StyleBoxFlat:
+	var b=StyleBoxFlat.new();b.bg_color=color;b.set_corner_radius_all(radius);b.set_content_margin_all(0)
 	return b
 func text_label(value:String,font:int=24,c:Color=INK,align:int=HORIZONTAL_ALIGNMENT_LEFT)->Label:
 	var l=Label.new();l.text=value;l.add_theme_font_size_override("font_size",font);l.add_theme_color_override("font_color",c);l.horizontal_alignment=align;l.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;l.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -137,31 +145,37 @@ func build_hud():
 	combo_value=text_label("×1",27,CYAN,HORIZONTAL_ALIGNMENT_CENTER);header.add_child(combo_value)
 	pause_button=button("Ⅱ",pause_shift);header.add_child(pause_button)
 	footer=Panel.new();footer.add_theme_stylebox_override("panel",style(Color("#0b1520"),Color("#264653"),0));game_hud.add_child(footer)
-	instruction=text_label("CHOOSE STATION  ·  MATCH THE ORDER",14,MUTED);footer.add_child(instruction)
 	for i in range(3):
-		var b=button("STATION "+str(i+1),select_lane.bind(i))
-		b.alignment=HORIZONTAL_ALIGNMENT_CENTER
+		# Child labels and a dedicated bottom meter remain inside the full
+		# clickable station card. Nothing is drawn over the order lettering.
+		var b=button("",select_lane.bind(i))
 		footer.add_child(b);station_buttons.append(b)
+		var title=text_label("STATION "+str(i+1),17,INK,HORIZONTAL_ALIGNMENT_CENTER)
+		b.add_child(title);station_titles.append(title)
+		var order=text_label("Approaching...",20,MUTED,HORIZONTAL_ALIGNMENT_CENTER)
+		b.add_child(order);station_orders.append(order)
 		var meter=ProgressBar.new()
 		meter.max_value=1;meter.show_percentage=false;meter.mouse_filter=Control.MOUSE_FILTER_IGNORE
-		meter.add_theme_stylebox_override("background",style(Color("#273747"),Color.TRANSPARENT,3))
-		meter.add_theme_stylebox_override("fill",style(CYAN,Color.TRANSPARENT,3))
-		footer.add_child(meter);station_pointers.append(meter)
-		var tag=Panel.new();tag.mouse_filter=Control.MOUSE_FILTER_IGNORE;tag.add_theme_stylebox_override("panel",style(Color("#07131ee9"),BORDER,10));game_hud.add_child(tag)
+		meter.add_theme_stylebox_override("background",meter_style(Color("#273747")))
+		meter.add_theme_stylebox_override("fill",meter_style(CYAN))
+		b.add_child(meter);station_pointers.append(meter)
+		var tag=Panel.new();tag.mouse_filter=Control.MOUSE_FILTER_IGNORE;tag.add_theme_stylebox_override("panel",style(Color("#07131ef5"),BORDER,10));game_hud.add_child(tag)
 		var txt=text_label("",18,INK,HORIZONTAL_ALIGNMENT_CENTER);tag.add_child(txt)
-		var p=ProgressBar.new();p.max_value=1;p.show_percentage=false;p.mouse_filter=Control.MOUSE_FILTER_IGNORE;p.add_theme_stylebox_override("background",style(Color("#314458"),Color.TRANSPARENT,2));p.add_theme_stylebox_override("fill",style(CYAN,Color.TRANSPARENT,2));tag.add_child(p)
+		var p=ProgressBar.new();p.max_value=1;p.show_percentage=false;p.mouse_filter=Control.MOUSE_FILTER_IGNORE;p.add_theme_stylebox_override("background",meter_style(Color("#314458"),3));p.add_theme_stylebox_override("fill",meter_style(CYAN,3));tag.add_child(p)
 		drink_bubbles.append(tag);bubble_texts.append(txt);bubble_meters.append(p)
 	for i in range(4):
 		var d:Dictionary=ShiftState.DRINKS[i]
-		var b=button(str(d.name)+"\n"+str(d.note),serve_drink.bind(i))
-		b.add_theme_color_override("font_color",d.color)
-		b.add_theme_color_override("font_hover_color",d.color.lightened(.25))
-		b.add_theme_color_override("font_pressed_color",d.color)
+		var b=button("",serve_drink.bind(i))
 		b.add_theme_stylebox_override("normal",style(Color("#192936"),d.color.darkened(.45),12))
 		b.add_theme_stylebox_override("hover",style(Color("#2b3d49"),d.color,12))
 		b.add_theme_stylebox_override("pressed",style(Color("#354e51"),d.color,12))
 		footer.add_child(b);drink_buttons.append(b)
+		var title=text_label(str(d.name),21,d.color,HORIZONTAL_ALIGNMENT_CENTER)
+		var note=text_label(str(d.note),16,MUTED,HORIZONTAL_ALIGNMENT_CENTER)
+		b.add_child(title);b.add_child(note);drink_titles.append(title);drink_notes.append(note)
 	status=text_label("Select a station when the customer arrives.",17,INK,HORIZONTAL_ALIGNMENT_CENTER)
+	status.add_theme_color_override("font_shadow_color",Color.BLACK)
+	status.add_theme_constant_override("shadow_offset_x",1);status.add_theme_constant_override("shadow_offset_y",2)
 	game_hud.add_child(status)
 	toast=text_label("",30,AMBER,HORIZONTAL_ALIGNMENT_CENTER)
 	toast.add_theme_color_override("font_shadow_color",Color.BLACK)
@@ -217,49 +231,103 @@ func layout():
 	place(bg_rect,0,0,sz.x,sz.y)
 	place(game_hud,0,0,sz.x,sz.y)
 	place(menu,0,0,sz.x,sz.y)
-	var hh:float=(91.0 if portrait else 72.0)*u
-	var fh:float=(180.0 if portrait else 142.0)*u
-	var gap:float=7.0*u
-	var header_space:float=maxf(50.0,w-16.0*u)
-	place(header,sl,st,w,hh)
-	var vx:float=(.259 if portrait else .28)*header_space
-	var pausew:float=56.0*u
-	var statw:float=(header_space-vx-pausew-6.0*u)/(3.0 if portrait else 4.0)
-	place(venue_caption,8*u,5*u,vx,21*u);font(venue_caption,12*u)
-	place(venue_value,8*u,26*u,vx,hh-28*u);font(venue_value,(19 if portrait else 22)*u)
-	var captions=[score_caption,time_caption,misses_caption,combo_caption]
-	var values=[score_value,time_value,misses_value,combo_value]
-	for i in range(4):
-		captions[i].visible=i<3 or not portrait
-		values[i].visible=i<3 or not portrait
-		if i==3 and portrait:continue
-		var x:float=8*u+vx+float(i)*statw
-		place(captions[i],x,5*u,statw,22*u);font(captions[i],12*u)
-		place(values[i],x,27*u,statw,hh-31*u);font(values[i],(22 if portrait else 27)*u)
-	place(pause_button,w-pausew-7*u,(hh-48*u)*.5,pausew,48*u);font(pause_button,26*u)
-	var wh:float=maxf(80.0,h-hh-fh)
-	place(world,sl,st+hh,w,wh)
-	lounge.frame_camera(Vector2(w,wh))
-	place(footer,sl,st+hh+wh,w,fh)
-	var swidth:float=(w-4.0*gap)/3.0
-	var sh:float=(65.0 if portrait else 54.0)*u
-	var recipe_y:float=sh+26.0*u
-	var rw:float=(w-5.0*gap)/4.0
-	for i in range(3):
-		var x:float=gap+i*(swidth+gap)
-		place(station_buttons[i],x,6*u,swidth,sh)
-		font(station_buttons[i],(16.5 if portrait else 20.0)*u)
-		place(station_pointers[i],x+9*u,sh+2*u,swidth-18*u,4*u)
-	for i in range(4):
-		place(drink_buttons[i],gap+i*(rw+gap),recipe_y,rw,fh-recipe_y-8*u)
-		font(drink_buttons[i],(15 if portrait else 19)*u)
-	place(instruction,gap,sh+8*u,w-2*gap,18*u);font(instruction,12*u)
-	place(status,sl,st+hh+wh-29*u,w,26*u);font(status,14.5*u)
-	place(toast,sl,st+hh+8*u,w,42*u);font(toast,27*u)
+	layout_hud(Rect2(sl,st,w,h),portrait,u)
 	# Shared menu layout is measured from actual font metrics, not fixed title offsets.
 	layout_menu(Rect2(sl,st,w,h),portrait,u)
 	layout_modal()
 	refresh_bubbles()
+func fit_hud_font(c:Control,requested:float,width:float,samples:Array=[]):
+	var face:Font=c.get_theme_font("font")
+	var n:int=maxi(11,roundi(requested))
+	var strings:Array=samples if not samples.is_empty() else [c.text]
+	for value in strings:
+		while n>11 and face.get_string_size(str(value),HORIZONTAL_ALIGNMENT_LEFT,-1,n).x>width-2.0:
+			n-=1
+	font(c,n)
+func hud_label_height(c:Label,desired:float)->float:
+	return maxf(desired,c.get_theme_font("font").get_height(c.get_theme_font_size("font_size"))+2.0)
+func layout_hud(area:Rect2,portrait:bool,u:float):
+	var w:float=area.size.x
+	var h:float=area.size.y
+	var sl:float=area.position.x
+	var st:float=area.position.y
+	var q:float=maxf(.4,minf(u,h/575.0))
+	hud_scale=q
+	var gap:float=maxf(6,10*q)
+	var pad:float=maxf(6,9*q)
+	var sw:float=(w-2*gap-2*pad)/3.0
+	var drink_cols:int=2 if portrait else 4
+	var drink_rows:int=4/drink_cols
+	var rw:float=(w-float(drink_cols-1)*gap-2*pad)/float(drink_cols)
+	var station_title_h:float=0
+	var station_order_h:float=0
+	var drink_title_h:float=0
+	var drink_note_h:float=0
+	var order_samples:Array=["Approaching...","Available","Citrus Fizz","Berry Rush","Blue Wave","Mint Spark"]
+	for i in range(3):
+		fit_hud_font(station_titles[i],17*q,sw-2*pad)
+		fit_hud_font(station_orders[i],22*q,sw-2*pad,order_samples)
+		station_title_h=maxf(station_title_h,hud_label_height(station_titles[i],23*q))
+		station_order_h=maxf(station_order_h,hud_label_height(station_orders[i],27*q))
+	for i in range(4):
+		fit_hud_font(drink_titles[i],22*q,rw-2*pad)
+		fit_hud_font(drink_notes[i],16*q,rw-2*pad)
+		drink_title_h=maxf(drink_title_h,hud_label_height(drink_titles[i],27*q))
+		drink_note_h=maxf(drink_note_h,hud_label_height(drink_notes[i],22*q))
+	var meter_h:float=maxf(5,8*q)
+	var line_gap:float=maxf(2,3*q)
+	var meter_gap:float=maxf(5,7*q)
+	var sh:float=maxf(94*q,2*pad+station_title_h+line_gap+station_order_h+meter_gap+meter_h)
+	var dh:float=maxf(80*q,2*pad+drink_title_h+line_gap+drink_note_h)
+	var fh:float=2*pad+sh+float(drink_rows)*dh+float(drink_rows)*gap
+	var hh:float=maxf(49,68*q)
+	place(header,sl,st,w,hh)
+	var pausew:float=maxf(38,56*q)
+	var header_space:float=maxf(50,w-2*pad)
+	var vx:float=(.265 if portrait else .27)*header_space
+	var statw:float=(header_space-vx-pausew-gap)/(3.0 if portrait else 4.0)
+	venue_caption.clip_text=true;venue_value.clip_text=true
+	fit_hud_font(venue_caption,12*q,vx,["CAREER","ENDLESS","PRACTICE"])
+	fit_hud_font(venue_value,(19 if portrait else 22)*q,vx,["The Copper Room","Neon District","Skyline Club"])
+	var caption_h:float=maxf(18*q,hud_label_height(venue_caption,18*q))
+	place(venue_caption,pad,3*q,vx,caption_h)
+	place(venue_value,pad,caption_h+5*q,vx,hh-caption_h-7*q)
+	var captions=[score_caption,time_caption,misses_caption,combo_caption]
+	var values=[score_value,time_value,misses_value,combo_value]
+	var examples=[["000000","999999"],["00:00","99:59"],["○ ○ ○","● ● ●"],["×100"]]
+	for i in range(4):
+		captions[i].visible=i<3 or not portrait
+		values[i].visible=i<3 or not portrait
+		if i==3 and portrait:continue
+		var x:float=pad+vx+float(i)*statw
+		fit_hud_font(captions[i],12*q,statw)
+		fit_hud_font(values[i],(23 if portrait else 27)*q,statw,examples[i])
+		place(captions[i],x,3*q,statw,caption_h)
+		place(values[i],x,caption_h+5*q,statw,hh-caption_h-7*q)
+	var pauseh:float=minf(hh-8*q,maxf(37,50*q))
+	font(pause_button,26*q);place(pause_button,w-pausew-pad,(hh-pauseh)*.5,pausew,pauseh)
+	var wh:float=maxf(1.0,h-hh-fh)
+	place(world,sl,st+hh,w,wh)
+	lounge.frame_camera(Vector2(w,wh))
+	place(footer,sl,st+hh+wh,w,fh)
+	for i in range(3):
+		var b:Button=station_buttons[i]
+		place(b,pad+i*(sw+gap),pad,sw,sh)
+		var top:float=pad+maxf(0,(sh-2*pad-station_title_h-line_gap-station_order_h-meter_gap-meter_h)*.5)
+		place(station_titles[i],pad,top,sw-2*pad,station_title_h)
+		place(station_orders[i],pad,top+station_title_h+line_gap,sw-2*pad,station_order_h)
+		place(station_pointers[i],pad,sh-pad-meter_h,sw-2*pad,meter_h)
+	for i in range(4):
+		var b:Button=drink_buttons[i]
+		var col:int=i%drink_cols;var row:int=i/drink_cols
+		place(b,pad+col*(rw+gap),pad+sh+gap+row*(dh+gap),rw,dh)
+		var top:float=(dh-drink_title_h-line_gap-drink_note_h)*.5
+		place(drink_titles[i],pad,top,rw-2*pad,drink_title_h)
+		place(drink_notes[i],pad,top+drink_title_h+line_gap,rw-2*pad,drink_note_h)
+	fit_hud_font(status,14.5*q,w-2*pad)
+	var status_h:float=hud_label_height(status,24*q)
+	place(status,sl+pad,st+hh+wh-status_h-3*q,w-2*pad,status_h)
+	font(toast,27*q);place(toast,sl,st+hh+4*q,w,42*q)
 func fit_menu_font(c:Control,requested:float,width:float):
 	var face:Font=c.get_theme_font("font")
 	var n:int=maxi(11,roundi(requested))
@@ -348,6 +416,48 @@ func test_menu_layouts():
 			assert(menu_help.get_rect().end.x<=menu_settings.position.x)
 			print("PASS menu layout: ",sz," safe=",simulate_safe)
 	layout()
+func test_hud_layouts():
+	var dimensions:Array[Vector2]=[Vector2(720,1280),Vector2(720,1600),Vector2(900,1200),Vector2(1280,720),Vector2(1536,709),Vector2(1920,720),Vector2(1024,768),Vector2(640,360),Vector2(360,640)]
+	for sz in dimensions:
+		for simulate_safe in [false,true]:
+			var ins:Vector4=Vector4(0,0,0,0)
+			if simulate_safe:ins=Vector4(10,54 if sz.y>sz.x else 30,10,25)
+			var area:=Rect2(ins.x,ins.y,sz.x-ins.x-ins.z,sz.y-ins.y-ins.w)
+			layout_hud(area,area.size.y>area.size.x,clampf(minf(sz.x,sz.y)/720.0,.75,2.1))
+			assert(area.encloses(header.get_rect()),"Header outside safe bounds")
+			assert(area.encloses(world.get_rect()),"World outside safe bounds")
+			assert(footer.get_rect().end.y<=area.end.y+.1 and footer.get_rect().position.y>=world.get_rect().end.y-.1,"Footer outside safe bounds")
+			assert(absf(world.size.x-area.size.x)<.1,"Playfield must span entire safe width")
+			assert(absf(lounge.counter_group.scale.x*LoungeScene.BASE_COUNTER_WIDTH/lounge.framed_width-.965)<.001,"Counter must fill camera")
+			assert(lounge.venue_wall.scale.x*17.2>=lounge.framed_width,"Backdrop narrower than camera")
+			assert(lounge.floor_group.scale.x*17.0>=lounge.framed_width,"Floor narrower than camera")
+			var bounds:=Rect2(Vector2.ZERO,footer.size+Vector2(.1,.1))
+			for i in range(3):
+				var card:Button=station_buttons[i]
+				var title:Label=station_titles[i]
+				var order:Label=station_orders[i]
+				var meter:ProgressBar=station_pointers[i]
+				var local:=Rect2(Vector2.ZERO,card.size+Vector2(.1,.1))
+				assert(bounds.encloses(card.get_rect()),"Station outside footer: "+str(sz))
+				assert(local.encloses(title.get_rect()) and local.encloses(order.get_rect()) and local.encloses(meter.get_rect()),"Station child outside card: "+str(sz))
+				assert(title.get_rect().end.y<order.position.y and order.get_rect().end.y<meter.position.y,"Patience bar overlapping order: "+str(sz))
+				assert(meter.size.y<=maxf(5,8*hud_scale)+.1,"Meter minimum size inflated")
+				assert(card.size.y>=dh_min(hud_scale))
+				if i>0:assert(station_buttons[i-1].get_rect().end.x<card.position.x)
+			for i in range(4):
+				var card:Button=drink_buttons[i]
+				var local:=Rect2(Vector2.ZERO,card.size+Vector2(.1,.1))
+				assert(bounds.encloses(card.get_rect()),"Drink outside footer: "+str(sz))
+				assert(local.encloses(drink_titles[i].get_rect()) and local.encloses(drink_notes[i].get_rect()),"Drink labels outside card: "+str(sz))
+				assert(drink_titles[i].get_rect().end.y<drink_notes[i].position.y,"Drink text overlap")
+				assert(station_buttons[0].get_rect().end.y<card.position.y,"Rows are overlapping")
+				if i>0:
+					var prev:Rect2=drink_buttons[i-1].get_rect()
+					assert(prev.end.x<card.position.x or prev.end.y<card.position.y,"Drink buttons overlap")
+			print("PASS HUD layout: ",sz," safe=",simulate_safe," counter coverage=96.5%")
+	layout()
+func dh_min(q:float)->float:
+	return 75*q
 func layout_modal():
 	if not is_instance_valid(overlay):return
 	var sz:Vector2=size
@@ -443,15 +553,19 @@ func refresh():
 				var d:Dictionary=ShiftState.DRINKS[patron.drink]
 				msg=d.name;c=d.color;ratio=clampf(float(patron.patience)/float(patron.max),0.0,1.0)
 			else:msg="Approaching..."
-		b.text="STATION "+str(lane+1)+"\n"+msg
-		b.add_theme_color_override("font_color",c if lane==shift.selected or ratio>0 else MUTED)
-		b.add_theme_stylebox_override("normal",style(Color("#243e49") if lane==shift.selected else PANEL,CYAN if lane==shift.selected else BORDER,10))
+		station_orders[lane].text=msg
+		station_orders[lane].add_theme_color_override("font_color",c if ratio>0 else MUTED)
+		station_titles[lane].add_theme_color_override("font_color",CYAN if lane==shift.selected else INK)
+		var box:StyleBoxFlat=b.get_theme_stylebox("normal")
+		box.bg_color=Color("#243e49") if lane==shift.selected else PANEL
+		box.border_color=CYAN if lane==shift.selected else BORDER
 		station_pointers[lane].value=ratio
-		station_pointers[lane].add_theme_stylebox_override("fill",style(Color("#ff766c") if ratio<.3 else c,Color.TRANSPARENT,2))
+		var fill:StyleBoxFlat=station_pointers[lane].get_theme_stylebox("fill")
+		fill.bg_color=Color("#ff766c") if ratio<.3 else c
 	refresh_bubbles()
 func refresh_bubbles():
 	if not is_instance_valid(lounge) or not game_hud.visible:return
-	var u:float=clampf(minf(size.x,size.y)/720.0,.75,2.1)
+	var u:float=hud_scale
 	for i in range(3):
 		var tag:Panel=drink_bubbles[i]
 		var q:Array=shift.queues[i]
@@ -462,12 +576,23 @@ func refresh_bubbles():
 		var vs=Vector2(view.size)
 		if vs.x<=0 or vs.y<=0:continue
 		p=world.position+p*(world.size/vs)
-		var bw:float=112*u;var bh:float=45*u
+		var bw:float=minf(maxf(76,138*u),world.size.x*.28)
+		var inner:float=maxf(5,8*u)
+		var l:Label=bubble_texts[i]
+		l.text=d.short;l.add_theme_color_override("font_color",d.color)
+		fit_hud_font(l,17*u,bw-2*inner)
+		var text_h:float=hud_label_height(l,25*u)
+		var meter_h:float=maxf(4,6*u)
+		var bh:float=inner+text_h+maxf(3,4*u)+meter_h+inner
 		var tx:float=clampf(p.x-bw*.5,world.position.x,world.position.x+world.size.x-bw)
-		var ty:float=clampf(p.y-bh,world.position.y+8*u,world.position.y+world.size.y-bh)
+		var ty:float=clampf(p.y-bh,world.position.y+4*u,world.position.y+world.size.y-bh)
 		place(tag,tx,ty,bw,bh)
-		var l:Label=bubble_texts[i];l.text=d.short;l.add_theme_color_override("font_color",d.color);font(l,15*u);place(l,3,1,bw-6,bh-10*u)
-		var meter:ProgressBar=bubble_meters[i];meter.value=clampf(float(q[0].patience)/float(q[0].max),0,1);place(meter,8*u,bh-8*u,bw-16*u,4*u);meter.add_theme_stylebox_override("fill",style(d.color if meter.value>.3 else Color("#ff6868"),Color.TRANSPARENT,2))
+		place(l,inner,inner,bw-2*inner,text_h)
+		var meter:ProgressBar=bubble_meters[i]
+		meter.value=clampf(float(q[0].patience)/float(q[0].max),0,1)
+		place(meter,inner,bh-inner-meter_h,bw-2*inner,meter_h)
+		var fill:StyleBoxFlat=meter.get_theme_stylebox("fill")
+		fill.bg_color=d.color if meter.value>.3 else Color("#ff6868")
 		tag.show()
 func process_events():
 	for event in shift.events:
@@ -561,6 +686,7 @@ func play_fx(key:String):
 func run_smoke_test():
 	preview_mode=true
 	test_menu_layouts()
+	test_hud_layouts()
 	start_game("career")
 	for i in range(15):
 		shift.tick(.2);lounge.sync(shift,.2);refresh()

@@ -1,7 +1,15 @@
 class_name LoungeScene
 extends Node3D
 
-const LANE_X=[-3.10,0.0,3.10]
+const BASE_COUNTER_WIDTH=10.86
+var lane_positions:Array[float]=[-3.10,0.0,3.10]
+var venue_wall:MeshInstance3D
+var floor_group:Node3D
+var counter_group:Node3D
+var station_groups:Array[Node3D]=[]
+var column_groups:Array[Node3D]=[]
+var frame_size:Vector2=Vector2(1280,500)
+var framed_width:float=11.7
 const BACKDROPS=["res://assets/copper.webp","res://assets/neon.webp","res://assets/skyline.webp"]
 const PATRONS=["res://assets/patron0.webp","res://assets/patron1.webp","res://assets/patron2.webp","res://assets/patron3.webp"]
 var camera:Camera3D
@@ -34,7 +42,7 @@ func _ready():
 	key_light.rotation_degrees=Vector3(-48,-22,0)
 	key_light.light_energy=1.25
 	key_light.shadow_enabled=true
-	key_light.directional_shadow_max_distance=25
+	key_light.directional_shadow_max_distance=65
 	add_child(key_light)
 	fill_light=DirectionalLight3D.new()
 	fill_light.rotation_degrees=Vector3(-30,155,0)
@@ -91,12 +99,14 @@ func texture_wall(index:int):
 	quad.material_override=m;quad.position=Vector3(0,3.8,-5.7)
 	quad.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	architecture.add_child(quad)
+	venue_wall=quad
 func set_venue(index:int):
 	if theme_index==index:return
 	theme_index=index
 	if is_instance_valid(architecture):architecture.queue_free()
 	architecture=Node3D.new()
 	add_child(architecture)
+	station_groups.clear();column_groups.clear()
 	var v:Dictionary=ShiftState.VENUES[index]
 	accent=v.accent
 	key_light.light_color=v.light
@@ -114,62 +124,65 @@ func set_venue(index:int):
 	texture_wall(index)
 	# Stone floor, with individual seams, brushed brass tracks and inset mats.
 	var floor_m=material(Color("#17242d") if index==0 else Color("#121923"),.54,.10)
-	mesh_box(architecture,Vector3(0,-.14,-.80),Vector3(17,.25,13),floor_m)
+	floor_group=Node3D.new();architecture.add_child(floor_group)
+	mesh_box(floor_group,Vector3(0,-.14,-.80),Vector3(17,.25,13),floor_m)
 	for x in range(-8,9):
-		mesh_box(architecture,Vector3(float(x),.002,-.8),Vector3(.012,.01,13),dark)
+		mesh_box(floor_group,Vector3(float(x),.002,-.8),Vector3(.012,.01,13),dark)
 	for z in range(-6,6):
-		mesh_box(architecture,Vector3(0,.003,float(z)),Vector3(17,.01,.012),dark)
-	# Outer walls and lit support columns, without occluding the customers.
+		mesh_box(floor_group,Vector3(0,.003,float(z)),Vector3(17,.01,.012),dark)
+	# Keep columns near the edges, while the island spans the available view.
 	for side in [-1,1]:
-		var sx:float=side*6.4
-		mesh_box(architecture,Vector3(sx,2.0,-2.1),Vector3(.25,4.0,6.1),dark)
-		mesh_box(architecture,Vector3(sx-side*.13,2.3,-4.9),Vector3(.10,4.5,.18),brass)
-		mesh_box(architecture,Vector3(sx-side*.20,2.3,-4.82),Vector3(.036,4.3,.08),led)
-	# Cocktail island with polished marble top, underlight, brass nosing and walnut flutes.
-	mesh_box(architecture,Vector3(0,.49,2.65),Vector3(10.55,.94,1.38),wood)
+		var column=Node3D.new();architecture.add_child(column);column_groups.append(column)
+		mesh_box(column,Vector3(0,2.0,-2.1),Vector3(.25,4.0,6.1),dark)
+		mesh_box(column,Vector3(-side*.13,2.3,-4.9),Vector3(.10,4.5,.18),brass)
+		mesh_box(column,Vector3(-side*.20,2.3,-4.82),Vector3(.036,4.3,.08),led)
+	counter_group=Node3D.new();architecture.add_child(counter_group)
+	mesh_box(counter_group,Vector3(0,.49,2.65),Vector3(10.55,.94,1.38),wood)
 	for i in range(56):
-		mesh_box(architecture,Vector3(-5.13+float(i)*.185,.49,3.36),Vector3(.115,.83,.035),wood)
-	mesh_box(architecture,Vector3(0,.105,3.39),Vector3(10.68,.11,.065),brass)
-	mesh_box(architecture,Vector3(0,.85,3.39),Vector3(10.68,.050,.07),led)
-	mesh_box(architecture,Vector3(0,1.001,2.65),Vector3(10.86,.14,1.62),stone)
-	mesh_box(architecture,Vector3(0,1.04,3.48),Vector3(10.86,.036,.055),brass)
-	mesh_box(architecture,Vector3(0,.19,3.64),Vector3(10.45,.06,.09),brass)
+		mesh_box(counter_group,Vector3(-5.13+float(i)*.185,.49,3.36),Vector3(.115,.83,.035),wood)
+	mesh_box(counter_group,Vector3(0,.105,3.39),Vector3(10.68,.11,.065),brass)
+	mesh_box(counter_group,Vector3(0,.85,3.39),Vector3(10.68,.050,.07),led)
+	mesh_box(counter_group,Vector3(0,1.001,2.65),Vector3(10.86,.14,1.62),stone)
+	mesh_box(counter_group,Vector3(0,1.04,3.48),Vector3(10.86,.036,.055),brass)
+	mesh_box(counter_group,Vector3(0,.19,3.64),Vector3(10.45,.06,.09),brass)
 	lane_lights.clear();station_mats.clear()
 	for i in range(3):
-		var x:float=LANE_X[i]
-		mesh_box(architecture,Vector3(x,.017,-1.15),Vector3(2.48,.035,5.2),material(Color("#142a2c") if index==0 else Color("#1c2037"),.9))
+		var station=Node3D.new();architecture.add_child(station);station_groups.append(station)
+		var x:float=0.0
+		mesh_box(station,Vector3(x,.017,-1.15),Vector3(2.48,.035,5.2),material(Color("#142a2c") if index==0 else Color("#1c2037"),.9))
 		for edge in [-1,1]:
 			var ex:float=x+edge*1.23
-			mesh_box(architecture,Vector3(ex,.047,-1.15),Vector3(.033,.025,5.2),led)
+			mesh_box(station,Vector3(ex,.047,-1.15),Vector3(.033,.025,5.2),led)
 			for z in [-3.6,-.6]:
-				cylinder(architecture,Vector3(ex,.46,z),.038,.038,.92,brass,16)
-				ball(architecture,Vector3(ex,.94,z),Vector3(.105,.105,.105),brass)
-			mesh_box(architecture,Vector3(ex,.78,-2.1),Vector3(.044,.04,3.0),brass)
-		mesh_box(architecture,Vector3(x,1.09,2.48),Vector3(2.62,.035,1.10),black)
+				cylinder(station,Vector3(ex,.46,z),.038,.038,.92,brass,16)
+				ball(station,Vector3(ex,.94,z),Vector3(.105,.105,.105),brass)
+			mesh_box(station,Vector3(ex,.78,-2.1),Vector3(.044,.04,3.0),brass)
+		mesh_box(station,Vector3(x,1.09,2.48),Vector3(2.62,.035,1.10),black)
 		var sm=lit(accent.darkened(.55),.4)
-		var stripe=mesh_box(architecture,Vector3(x,1.11,3.016),Vector3(2.57,.025,.046),sm)
+		var stripe=mesh_box(station,Vector3(x,1.11,3.016),Vector3(2.57,.025,.046),sm)
 		lane_lights.append(stripe);station_mats.append(sm)
 		# Real cocktail equipment: chrome shaker, jigger, glassware, garnish trays.
-		cylinder(architecture,Vector3(x-1.05,1.26,2.95),.105,.135,.31,brass)
-		cylinder(architecture,Vector3(x-1.05,1.45,2.95),.082,.104,.075,brass)
-		cylinder(architecture,Vector3(x-1.05,1.51,2.95),.055,.07,.045,brass)
-		cylinder(architecture,Vector3(x+.98,1.16,2.94),.115,.065,.15,brass)
-		cylinder(architecture,Vector3(x+.98,1.07,2.94),.065,.105,.10,brass)
+		cylinder(station,Vector3(x-1.05,1.26,2.95),.105,.135,.31,brass)
+		cylinder(station,Vector3(x-1.05,1.45,2.95),.082,.104,.075,brass)
+		cylinder(station,Vector3(x-1.05,1.51,2.95),.055,.07,.045,brass)
+		cylinder(station,Vector3(x+.98,1.16,2.94),.115,.065,.15,brass)
+		cylinder(station,Vector3(x+.98,1.07,2.94),.065,.105,.10,brass)
 		for j in range(3):
 			var bcol:Color=ShiftState.DRINKS[(i+j)%4].color.darkened(.18)
-			bottle(architecture,Vector3(x-.86+float(j)*.30,1.1,1.98),bcol,brass)
+			bottle(station,Vector3(x-.86+float(j)*.30,1.1,1.98),bcol,brass)
 		for j in range(2):
-			var g=glass(architecture,ShiftState.DRINKS[(i+j)%4].color)
+			var g=glass(station,ShiftState.DRINKS[(i+j)%4].color)
 			g.position=Vector3(x+.72+float(j)*.28,1.1,2.09)
 		# Station plate facing patrons: a crisp brass-edged numeral in 3D.
 		var mark=Label3D.new()
 		mark.text=str(i+1);mark.font_size=90;mark.pixel_size=.006;mark.modulate=Color("#c5d8da")
 		mark.outline_size=6;mark.position=Vector3(x,.54,3.38)
-		architecture.add_child(mark)
+		station.add_child(mark)
 	# Subtle wall/wash lighting retains realistic materials in each venue.
 	for x in [-4.5,0.0,4.5]:
 		var strip=mesh_box(architecture,Vector3(x,3.85,-5.46),Vector3(3.2,.035,.08),led)
 		strip.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	frame_camera(frame_size)
 func bottle(parent:Node3D,at:Vector3,col:Color,metal:Material):
 	var glass_mat=material(col,.24,.12)
 	cylinder(parent,at+Vector3(0,.14,0),.095,.095,.28,glass_mat)
@@ -191,11 +204,32 @@ func glass(parent:Node3D,col:Color)->Node3D:
 	return holder
 func frame_camera(s:Vector2):
 	if s.x<1 or s.y<1:return
+	frame_size=s
 	var aspect:float=s.x/s.y
-	var height:float=7.7 if aspect<1.1 else 6.7
-	camera.size=maxf(height,11.7/aspect)
-	camera.position=Vector3(0,7.0 if aspect<1.1 else 5.45,12.5)
-	camera.look_at(Vector3(0,1.45,-.9))
+	# Match the island to the entire camera width, rather than zooming out to
+	# expose the edges of a fixed scenery model. Keep people and equipment
+	# undistorted: only the counter, floor and position of each station adapt.
+	camera.size=maxf(5.7,11.7/aspect)
+	framed_width=camera.size*aspect
+	var target=Vector3(0,1.35,0.0)
+	var pitch:float=deg_to_rad(28.0 if aspect<1.1 else 17.5)
+	camera.position=target+Vector3(0,sin(pitch),cos(pitch))*30.0
+	camera.look_at(target)
+	for i in range(3):
+		lane_positions[i]=(float(i)-1.0)*framed_width/3.0
+		if i<station_groups.size():station_groups[i].position.x=lane_positions[i]
+	if is_instance_valid(counter_group):
+		counter_group.scale.x=framed_width*.965/BASE_COUNTER_WIDTH
+	if is_instance_valid(floor_group):
+		floor_group.scale.x=maxf(1.0,framed_width*1.12/17.0)
+		floor_group.scale.z=maxf(1.25,camera.size/5.7*1.25)
+	if is_instance_valid(venue_wall):
+		var cover:float=maxf(1.0,maxf(framed_width*1.08/17.2,camera.size*1.28/9.675))
+		venue_wall.scale=Vector3(cover,cover,1.0)
+	for i in range(column_groups.size()):
+		column_groups[i].position.x=(-1.0 if i==0 else 1.0)*framed_width*.49
+func lane_x(index:int)->float:
+	return lane_positions[index]
 func set_quality(high:bool):
 	quality=high;key_light.shadow_enabled=high
 func clear_customers():
@@ -227,7 +261,7 @@ func sync(shift:ShiftState,dt:float):
 	clock+=dt
 	var live:Dictionary={}
 	for lane in range(3):
-		var x:float=LANE_X[lane]
+		var x:float=lane_x(lane)
 		for n in range(shift.queues[lane].size()):
 			var c:Dictionary=shift.queues[lane][n]
 			var id:int=c.id
@@ -251,10 +285,10 @@ func sync(shift:ShiftState,dt:float):
 			actors.erase(id)
 func serve_animation(lane:int,drink:int):
 	var cup=glass(self,ShiftState.DRINKS[drink].color)
-	cup.position=Vector3(LANE_X[lane],1.12,3.0)
+	cup.position=Vector3(lane_x(lane),1.12,3.0)
 	var tween=create_tween()
-	tween.tween_property(cup,"position",Vector3(LANE_X[lane],1.15,1.55),.38).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(cup,"position",Vector3(lane_x(lane),1.15,1.55),.38).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tween.tween_interval(.20)
 	tween.tween_callback(cup.queue_free)
 func order_point(lane:int)->Vector2:
-	return camera.unproject_position(Vector3(LANE_X[lane],2.72,1.0))
+	return camera.unproject_position(Vector3(lane_x(lane),2.72,1.0))

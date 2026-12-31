@@ -1,5 +1,8 @@
-# Last Call: Bartender Mayhem · v0.2.1
+# Last Call: Bartender Mayhem · v0.2.2
 PAVSoftworks. Original fast-paced cocktail-service arcade game.
+
+## v0.2.2 UI and scenery
+The counter spans 96.5% of the playable camera width. The backdrop, floor, countertop, station groups, customers and order indicators adapt to aspect ratio independently, so customer and equipment proportions remain intact. The touch controls have separate label and meter rows, larger target heights and safe-area-aware spacing.
 
 ## Native Godot revision
 The game has been migrated from the initial WebView prototype to the same Godot 4.8 engine used by Kami Kazi Drive 2. The game uses Godot's 3D renderer with a detailed marble-and-walnut service island, real 3D lights, cocktail equipment, animated queues, high-resolution photographic lounge backgrounds, and original photoreal character billboard artwork. The human characters are high-resolution 2D cutouts moving in 3D space, not skeletal 3D meshes. Three venue themes, career and endless play, practice, scoring, saved best score, pause, safe-area layout and keyboard/touch controls are preserved.
