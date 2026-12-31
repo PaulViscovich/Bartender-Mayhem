@@ -137,7 +137,7 @@ func consume_events():
 func refresh():
 	score_label.text="SCORE  %06d"%game.score
 	life_label.text="LIVES  "+str(maxi(0,RetroRushState.MAX_STRIKES-game.strikes))
-	wave_label.text="WAVE  "+str(game.wave)
+	wave_label.text="BONUS" if game.state in ["bonus","bonus_clear"] else "STAGE  "+str(game.wave)
 	best_label.text="BEST  %06d"%maxi(high_score,game.score)
 	board.queue_redraw()
 func _process(delta:float):

@@ -7,8 +7,9 @@ var px:float=1.
 var logical:=Vector2(480,220)
 var lane_top:float=34.
 var lane_height:float=60.
-var lane_start:Array[float]=[34.,46.,34.]
-var lane_end:float=450.
+var lane_start:Array[float]=[45.,36.,27.] # left customer entrances
+var lane_end:Array[float]=[260.,282.,304.] # right-hand serving stations
+var rail_rise:Array[float]=[7.,9.,11.]
 const PIXEL_FONT={
 	"A":[14, 17, 17, 31, 17, 17, 17],
 	"B":[30, 17, 17, 30, 17, 17, 30],
@@ -100,9 +101,10 @@ const HAIR=[Color("#422d2a"),Color("#191c27"),Color("#dfad55"),Color("#873a50")]
 const SKIN=[Color("#e4a978"),Color("#a46c4c"),Color("#efc6a2"),Color("#c58d5e")]
 const SHIRT=[Color("#ef625e"),Color("#65bcdf"),Color("#ddb755"),Color("#8bc282")]
 const ROOMS=[
-	{"name":"MIDNIGHT STATION","wall":Color("#322640"),"bar":Color("#99494a"),"trim":Color("#ffb866"),"tile":Color("#35283f")},
-	{"name":"ROOFTOP RELAY","wall":Color("#21374e"),"bar":Color("#376e78"),"trim":Color("#80e8ba"),"tile":Color("#202f44")},
-	{"name":"LUNAR DEPOT","wall":Color("#353257"),"bar":Color("#6c559b"),"trim":Color("#ff8fbc"),"tile":Color("#28263e")}
+	{"name":"COYOTE JUNCTION","wall":Color("#483342"),"bar":Color("#9b5144"),"trim":Color("#ffce83"),"tile":Color("#63454e"),"floor":Color("#302537")},
+	{"name":"HALFTIME SOCIAL","wall":Color("#27484a"),"bar":Color("#407e77"),"trim":Color("#aef1a4"),"tile":Color("#38545d"),"floor":Color("#1c3037")},
+	{"name":"AMP YARD","wall":Color("#3d2745"),"bar":Color("#77518d"),"trim":Color("#ff83a6"),"tile":Color("#523556"),"floor":Color("#271d32")},
+	{"name":"LUNAR DEPOT","wall":Color("#233b5c"),"bar":Color("#465e9e"),"trim":Color("#87dbed"),"tile":Color("#2d4668"),"floor":Color("#19263e")}
 ]
 func _ready():
 	mouse_filter=Control.MOUSE_FILTER_STOP
@@ -111,11 +113,15 @@ func prepare_geometry():
 	logical=size/px
 	lane_top=30.
 	lane_height=maxf(36.,(logical.y-lane_top-17.)/3.)
-	var base:float=48. if logical.y>logical.x else 36.
-	lane_start[0]=base
-	lane_start[1]=base+10.
-	lane_start[2]=base
-	lane_end=logical.x-22.
+	# Three banks recede toward the top of the room, with individual
+	# oblique counter tops. Keep the normalized simulation unchanged:
+	# x=0 is the right-hand tap, x=1 the left-hand entrance.
+	var margin:float=maxf(18.,7.*sprite_unit()+7.)
+	for lane in range(3):
+		var depth:float=float(2-lane)
+		lane_start[lane]=margin+depth*logical.x*.048
+		lane_end[lane]=logical.x-margin-depth*logical.x*.065
+		rail_rise[lane]=minf(lane_height*.18,logical.x*(.025+.008*lane))
 func _gui_input(event:InputEvent):
 	var hit:bool=(event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT) or (event is InputEventScreenTouch and event.pressed)
 	if hit:
@@ -147,30 +153,60 @@ func sprite(pattern:Array,x:float,y:float,unit:float,palette:Dictionary,mirror:b
 			if palette.has(k):
 				rect(x+(line.length()-1-col if mirror else col)*unit,y+row*unit,unit,unit,palette[k])
 func x_at(lane:int,position:float)->float:
-	return lerpf(lane_start[lane]+4.,lane_end-6.,position)
-func rail_y(lane:int)->float:
-	return lane_top+float(lane)*lane_height+lane_height*.70
+	return lerpf(lane_end[lane]-5.,lane_start[lane]+5.,position)
+func rail_y(lane:int,position:float=.5)->float:
+	return lane_top+lane*lane_height+lane_height*.72+lerpf(-rail_rise[lane]*.5,rail_rise[lane]*.5,position)
+func rail_point(lane:int,position:float)->Vector2:
+	return Vector2(x_at(lane,position),rail_y(lane,position))
 func sprite_unit()->float:
 	return clampf(lane_height/28.,1.0,3.25 if logical.y>logical.x else 2.1)
+func poly(points:Array[Vector2],color:Color):
+	draw_colored_polygon(PackedVector2Array(points),color)
 func patron(g:Dictionary,leaving:bool=false):
-	var unit:float=sprite_unit()
-	var x:float=x_at(g.lane,g.x)-7.*unit
-	var y:float=rail_y(g.lane)-16.*unit-3.+sin(game.clock*9.+float(g.id))*1.2
+	var unit:float=sprite_unit()*(.88+.06*g.lane)
+	var pos:Vector2=rail_point(g.lane,clampf(g.x,-.025,1.045))
+	var x:float=pos.x-7.*unit
+	var y:float=pos.y-16.*unit-5.+sin(game.clock*9.+float(g.id))*1.2
 	var kind:int=g.kind
 	var palette={"h":HAIR[kind],"s":SKIN[kind],"e":Color("#322633"),"c":SHIRT[kind],"t":SHIRT[kind].lightened(.32),"p":Color("#283341"),"k":Color("#101924")}
+	match game.room_index():
+		0:palette["t"]=Color("#b87a44")
+		1:palette["t"]=Color("#f2e5b3")
+		2:
+			palette["h"]=[Color("#f7769b"),Color("#72d8bb"),Color("#f0b852"),Color("#a99bff")][kind]
+			palette["t"]=Color("#c7d1dc")
+		3:
+			palette["s"]=[Color("#94d3a2"),Color("#7abedb"),Color("#d9a7f3"),Color("#f3b775")][kind]
+			palette["h"]=Color("#2b3f59")
+			palette["t"]=Color("#91e1f2")
 	if leaving:
 		palette["c"]=SHIRT[kind].darkened(.26)
 		rect(x+4.,y-4.,8.,2.,GOLD)
-	sprite(GUEST,x,y,unit,palette,not leaving)
+	sprite(GUEST,x,y,unit,palette,leaving)
+	# Distinct original costume silhouettes.
+	match game.room_index():
+		0:
+			rect(x+1.*unit,y+3.*unit,12.*unit,unit,Color("#ae7753"))
+			rect(x+4.*unit,y-unit,6.*unit,4.*unit,Color("#ae7753"))
+		1:
+			rect(x+3.*unit,y+7.*unit,8.*unit,unit,INK)
+			rect(x+6.*unit,y+9.*unit,2.*unit,3.*unit,INK)
+		2:
+			rect(x+6.*unit,y-unit,2.*unit,3.*unit,palette["h"])
+		3:
+			rect(x+3.*unit,y+3.*unit,8.*unit,2.*unit,Color("#73dcda"))
+			rect(x+2.*unit,y+5.*unit,2.*unit,unit,Color("#f4cf8b"))
 func bartender(lane:int):
-	var unit:float=sprite_unit()
-	var x:float=maxf(2.,lane_start[lane]-14.*unit)
-	var y:float=rail_y(lane)-16.*unit-3.
+	var unit:float=sprite_unit()*(.88+.06*lane)
+	var pos:Vector2=rail_point(lane,0.)
+	var x:float=minf(logical.x-14.*unit-3.,pos.x-2.*unit)
+	var y:float=pos.y-16.*unit-5.
 	var palette={"h":Color("#693d36"),"s":Color("#e5a87e"),"e":Color("#17202b"),"w":Color("#fff2d1"),"a":Color("#1e8787"),"b":Color("#1a3b52"),"p":Color("#2d3546"),"k":Color("#141829")}
-	sprite(SERVER,x,y,unit,palette)
+	sprite(SERVER,x,y,unit,palette,true)
 func glass(lane:int,pos:float,empty:bool,tip:bool=false):
-	var x:float=x_at(lane,pos)-3.
-	var y:float=rail_y(lane)-8.
+	var point:Vector2=rail_point(lane,clampf(pos,-.025,1.045))
+	var x:float=point.x-3.
+	var y:float=point.y-8.
 	rect(x-1,y,7,9,Color("#142333"))
 	rect(x,y,5,7,Color("#9fe6df") if empty else Color("#f5b550"))
 	rect(x+1,y+1,3,5,BG if empty else Color("#e5863d"))
@@ -188,74 +224,93 @@ func scenery(room:Dictionary):
 		rect(x-1,7,2,2,INK)
 	center(room.name,21,13,room.trim)
 	rect(0,26,logical.x,2,room.trim)
+	# Original downstage trapezoid, side walls and oblique wood/metal counters.
+	var back_y:float=lane_top
+	var front_y:float=logical.y-15.
+	poly([Vector2(lane_start[0]-12.,back_y),Vector2(lane_end[0]+12.,back_y),Vector2(logical.x,front_y),Vector2(0.,front_y)],room.floor)
+	poly([Vector2(0.,back_y),Vector2(lane_start[0]-12.,back_y),Vector2(0.,front_y)],room.wall.darkened(.26))
+	poly([Vector2(lane_end[0]+12.,back_y),Vector2(logical.x,back_y),Vector2(logical.x,front_y)],room.wall)
 	for lane in range(3):
 		var top:float=lane_top+lane_height*lane
-		var y:float=rail_y(lane)
 		var start:float=lane_start[lane]
-		var end:float=lane_end
+		var end:float=lane_end[lane]
+		var left:=Vector2(start,rail_y(lane,1.))
+		var right:=Vector2(end,rail_y(lane,0.))
+		var depth:float=5.+lane*1.5
+		var face:float=6.+lane*1.5
 		var active:bool=lane==game.selected
 		var imminent:bool=false
 		for cup in game.returns:
 			if cup.lane==lane and cup.x<.28:imminent=true
-		# The staggered cantilever counters, terminal lights and checker trim
-		# form a distinct late-night transit-bar arcade cabinet.
-		rect(0,top,logical.x,lane_height-2,room.wall.darkened(.13))
-		# Subdued original transit-terminal architecture behind the walking route.
-		# Taller portrait bays reveal the additional decorative cabinets.
-		var decor_h:float=maxf(6.,lane_height*.32)
+		# Floor boards angle into a vanishing point; room-specific fixtures
+		# sit on the back wall rather than borrowing another game's artwork.
 		for j in range(4):
-			var panel_w:float=(logical.x-60.)/4.-5.
-			var panel_x:float=30.+j*(panel_w+5.)
-			rect(panel_x,top+4.,panel_w,decor_h,room.wall.darkened(.32))
-			rect(panel_x,top+4.,panel_w,1,room.trim.darkened(.50))
-			rect(panel_x,top+4.+decor_h-1.,panel_w,1,room.tile.lightened(.12))
-			if lane_height>80.:
-				rect(panel_x+3.,top+decor_h*.6,panel_w-6.,2.,room.trim.darkened(.51))
-				for k in range(5):
-					var bx:float=panel_x+5.+k*(panel_w-10.)/5.
-					var bc:Color=[Color("#526a68"),Color("#916849"),Color("#4e607b")][(k+lane+j)%3]
-					rect(bx,top+8.,4.,maxf(3.,decor_h*.42-3.),bc)
-					rect(bx+1.,top+6.,2.,3.,bc.lightened(.12))
-		for col in range(int(logical.x/14.)+1):
-			rect(col*14.,top+1,13,2,room.tile)
-			if col%2==0:rect(col*14.,y+14,13,2,room.tile.lightened(.1))
-		rect(start-3,y-2,end-start+6,18,Color("#100c18"))
-		rect(start,y,end-start,13,room.bar)
-		rect(start,y,end-start,3,room.trim)
-		rect(start+1,y+11,end-start-2,2,room.bar.darkened(.4))
-		for j in range(9):
-			var tx:float=start+float(j)*(end-start)/9.
-			rect(tx+1,y+5,2,4,room.bar.lightened(.16))
-		rect(start-4,y-5,5,21,CYAN if active else room.trim.darkened(.5))
-		rect(start+2,y-11,18,9,Color("#2d564d") if active else Color("#25283b"))
-		rect(start+3,y-10,16,1,CYAN if active else room.trim.darkened(.4))
-		if imminent:
-			var warning:Color=CYAN if active else (GOLD if int(game.clock*7.)%2==0 else room.trim.darkened(.4))
-			rect(start+2,y-12,18,2,warning)
-			rect(start+2,y-2,18,2,warning)
-		txt(str(lane+1),4,top+11,7,CYAN if active else room.trim)
-		for k in range(3):
-			rect(end-7+k*3,y-14,2,5,room.trim.lightened(.18))
+			var t:float=float(j+.5)/4.
+			var x:float=lerpf(start+10.,end-10.,t)
+			var y:float=top+5.
+			var w:float=minf(25.,(end-start)*.16)
+			var h:float=minf(15.,lane_height*.24)
+			match game.room_index():
+				0:
+					rect(x-w*.5,y,w,h,room.wall.darkened(.24))
+					for k in range(3):
+						rect(x-w*.37+k*w*.24,y+2,w*.13,h-4,room.bar.darkened(.3))
+				1:
+					rect(x-w*.5,y,w,h,Color("#152a34"))
+					rect(x-w*.35,y+2,w*.7,2,room.trim)
+					rect(x-w*.22,y+h-4,w*.44,2,room.trim.darkened(.3))
+				2:
+					rect(x-w*.35,y,w*.7,h,Color("#1f1d2e"))
+					draw_circle(Vector2(x,y+h*.5),maxf(2.,h*.28),room.bar)
+					rect(x-1.,y+h*.5-1.,2.,2.,room.trim)
+				3:
+					rect(x-w*.5,y,w,h,Color("#152234"))
+					rect(x-w*.42,y+2,w*.84,1,room.trim)
+					for k in range(3):
+						rect(x-w*.3+k*w*.28,y+h*.55,2.,2.,room.trim)
+		# Bar top, beveled front and side face. Every drink and actor uses
+		# exactly the same continuous rail projection, including collision visuals.
+		var back:=Vector2(5.,-depth)
+		var down:=Vector2(0.,face)
+		poly([left+Vector2(-3.,2.),right+Vector2(5.,2.),right+down+Vector2(6.,3.),left+down+Vector2(-3.,3.)],Color("#100e1c"))
+		poly([left,right,right+back,left+back],room.bar.lightened(.17))
+		poly([left,right,right+down,left+down],room.bar.darkened(.22))
+		poly([right,right+back,right+back+down,right+down],room.bar.darkened(.40))
+		draw_line(left,right,room.trim,2.,false)
+		draw_line(left+down,right+down,room.bar.darkened(.55),1.,false)
+		for j in range(10):
+			var pt:Vector2=left.lerp(right,(j+.5)/10.)
+			draw_line(pt+Vector2(0.,3.),pt+Vector2(0.,face-1.),room.bar.lightened(.05),2.,false)
+		# Right-hand tap, approach marker and high-contrast catch window.
+		var catch_pos:Vector2=rail_point(lane,.075)
+		rect(right.x-2.,right.y-15.,4.,12.,room.trim.darkened(.25))
+		rect(right.x-7.,right.y-15.,8.,3.,room.trim)
+		rect(right.x-7.,right.y-12.,2.,4.,room.trim)
+		var marker:Color=CYAN if active else room.trim.darkened(.55)
+		if imminent:marker=CYAN if active else (GOLD if int(game.clock*7.)%2==0 else room.trim.darkened(.5))
+		draw_line(catch_pos+Vector2(-6.,-2.),catch_pos+Vector2(6.,-2.),marker,3.,false)
+		draw_line(right+Vector2(7.,-4.),right+Vector2(7.,face+2.),marker,3.,false)
+		txt(str(lane+1),4,top+12,7,marker)
 		if active:
-			rect(1,top+1,2,lane_height-4,CYAN)
-			rect(1,top+1,8,2,CYAN);rect(1,top+lane_height-5,8,2,CYAN)
-	# Message rail, not a separate web-style text overlay.
+			rect(logical.x-4,top+2,3,lane_height-4,CYAN)
+			rect(logical.x-11,top+2,9,2,CYAN)
+			rect(logical.x-11,top+lane_height-4,9,2,CYAN)
 	rect(0,logical.y-15,logical.x,15,Color("#16182b"))
 	rect(0,logical.y-15,logical.x,1,room.trim.darkened(.4))
 func _draw():
 	if game==null:return
 	prepare_geometry()
 	draw_set_transform(Vector2.ZERO,0.,Vector2(px,px))
-	var room:Dictionary=ROOMS[(game.wave-1)%ROOMS.size()]
+	var room:Dictionary=ROOMS[game.room_index()]
 	scenery(room)
 	for g in game.departing:patron(g,true)
 	for g in game.guests:patron(g)
 	for cup in game.cups:glass(cup.lane,cup.x,false)
 	for cup in game.returns:glass(cup.lane,cup.x,true,cup.tip)
 	bartender(game.selected)
-	var message:String=game.message if game.message_time>0 else "SLIDE DRINKS  •  CATCH EMPTIES"
+	var message:String=game.message if game.message_time>0 else ("TIP EXPRESS  •  CATCH ONLY" if game.state=="bonus" else "SLIDE LEFT  •  CATCH ON RIGHT")
 	center(message,logical.y-4.,7,GOLD if game.message_time>0 else INK)
 	if game.state=="between":
 		rect(logical.x*.15,logical.y*.38,logical.x*.70,34,Color("#101621"))
 		rect(logical.x*.15,logical.y*.38,logical.x*.70,2,CYAN)
-		center("WAVE COMPLETE",logical.y*.38+22.,14,CYAN)
+		center("STAGE COMPLETE",logical.y*.38+22.,14,CYAN)

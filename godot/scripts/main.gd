@@ -1006,11 +1006,19 @@ func test_retro():
 		# Call the actual draw geometry path even in headless CI. Previously
 		# a runtime typed-array assignment prevented the lane end from resetting.
 		retro.board.prepare_geometry()
-		assert(retro.board.lane_end<retro.board.logical.x,"OG rail clipped: "+str(sz))
 		for lane in range(3):
-			var far_guest:float=retro.board.x_at(lane,.98)+7.*retro.board.sprite_unit()
-			assert(far_guest<=retro.board.logical.x,"OG guest spawn clipped: "+str(sz))
-			assert(retro.board.x_at(lane,.055)>0.,"OG serving origin clipped")
+			var board:RetroBoard=retro.board
+			var left:Vector2=board.rail_point(lane,.98)
+			var right:Vector2=board.rail_point(lane,.055)
+			var sprite_pad:float=7.*board.sprite_unit()
+			assert(left.x-sprite_pad>=0. and right.x+sprite_pad<=board.logical.x,"OG projected actors clipped: "+str(sz))
+			assert(board.lane_end[lane]<board.logical.x,"OG rail clipped: "+str(sz))
+			assert(left.x<right.x and left.y>right.y,"OG right-hand tap and angled rail")
+			assert(board.rail_point(lane,.5).is_equal_approx(board.rail_point(lane,0.).lerp(board.rail_point(lane,1.),.5)))
+			var touch:=InputEventScreenTouch.new()
+			touch.pressed=true;touch.position=board.rail_point(lane,.5)*board.px
+			board._gui_input(touch)
+			assert(retro.game.selected==lane,"OG tap hit tracks angled rail")
 		for c in [retro.header,retro.footer,retro.board]:
 			assert(area.encloses(c.get_rect()),"OG bounds at "+str(sz))
 		var bounds=Rect2(Vector2.ZERO,retro.footer.size)
@@ -1036,6 +1044,24 @@ func test_retro():
 	r.tick(.05);assert(r.state=="between")
 	for i in range(11):r.tick(.2)
 	assert(r.wave==2 and r.state=="playing")
+	# Four distinct original rooms and a 13-stage cycle; bonus never costs lives.
+	r.wave=3;r.start_wave()
+	assert(r.room_index()==0 and r.next_room_index()==1)
+	r.guests.clear();r.cups.clear();r.returns.clear();r.departing.clear();r.to_spawn=0
+	r.tick(.05)
+	for i in range(11):r.tick(.2)
+	assert(r.state=="bonus")
+	var lives_before:int=r.strikes
+	for i in range(100):
+		if not r.returns.is_empty():r.select_lane(r.returns[0].lane)
+		r.tick(.10)
+		if r.wave==4:break
+	assert(r.wave==4 and r.room_index()==1 and r.strikes==lives_before)
+	r.wave=13
+	var old_speed:float=r.stage_speed()
+	assert(r.room_index()==3 and r.next_room_index()==0)
+	r.wave=14;r.start_wave()
+	assert(r.room_index()==0 and r.stage_index()==0 and r.loop_index()==1 and r.stage_speed()>.065 and old_speed>.065)
 	retro.pause_button.pressed.emit();assert(retro.suspended and overlay_kind=="retro_pause")
 	show_settings();close_modal();assert(overlay_kind=="retro_pause")
 	resume_retro();assert(not retro.suspended)

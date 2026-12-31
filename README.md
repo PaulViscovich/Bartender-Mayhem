@@ -1,4 +1,4 @@
-# Last Call: Bartender Mayhem · v0.4.2
+# Last Call: Bartender Mayhem · v0.4.3
 PAVSoftworks original fast-paced cocktail-service arcade game for Android and web, built in Godot 4.8.
 
 ## Eight venues, each with a distinct original soundtrack
@@ -15,7 +15,7 @@ Choose any venue in Career, Endless Rush or Practice. Completing a career shift 
 Each venue has its own modeled architecture, shelving, décor, materials, lighting, service counter details, music and serving effect. Background photo walls have been replaced by real 3D geometry and batched meshes. Patrons remain original high-resolution 2D character artwork moving through the 3D scene rather than skeletal meshes.
 
 ## OG Arcade
-A separate original retro-action mode, with three staggered serving counters, original pixel art, sliding drinks, automatic catches while you stand at the correct return lane, tip returns, four strikes, increasingly frantic waves and a separate best score. Tap a lane or use the large UP/DOWN buttons; press POUR to send a drink. Keyboard: 1–3, arrows/W/S, and Space or Enter. The original soundtrack is distinct from the modern venues.
+A separate original retro-action mode, with three angled serving counters in perspective, bartender serving from the right, customers entering from the left, original pixel art, sliding drinks, automatic catches while you stand at the correct return lane, tip returns, four strikes, increasingly frantic waves and a separate best score. Tap a lane or use the large UP/DOWN buttons; press POUR to send a drink. Keyboard: 1–3, arrows/W/S, and Space or Enter. Four original rooms (Coyote Junction, Halftime Social, Amp Yard and Lunar Depot) progress through a 13-stage cycle with distinct crowd patterns and faster subsequent loops. Between rooms, the Tip Express bonus is a six-glass catch challenge without strikes. The original soundtrack is distinct from the modern venues.
 
 ## Audio and controls
 Original 48 kHz stereo instrumental music for every venue and the menu, stereo bar ambience and venue-specific serving effects. Separate saved music, effects and ambience settings, plus an in-game mute and pause button. Music loops during each shift.
