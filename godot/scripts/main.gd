@@ -855,6 +855,7 @@ func _load_save():
 		muted=bool(cfg.get_value("audio","muted",false))
 		high_detail=bool(cfg.get_value("display","high",true))
 func save_settings():
+	if preview_mode:return
 	var cfg=ConfigFile.new()
 	cfg.set_value("stats","best",saved_best);cfg.set_value("stats","retro_best",retro_best);cfg.set_value("audio","effects",effects_volume);cfg.set_value("display","high",high_detail)
 	cfg.set_value("audio","music",music_volume);cfg.set_value("audio","ambience",ambience_volume);cfg.set_value("audio","muted",muted)
