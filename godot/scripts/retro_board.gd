@@ -111,7 +111,10 @@ func prepare_geometry():
 	logical=size/px
 	lane_top=30.
 	lane_height=maxf(36.,(logical.y-lane_top-17.)/3.)
-	lane_start=[48.,58.,48.] if logical.y>logical.x else [36.,46.,36.]
+	var base:float=48. if logical.y>logical.x else 36.
+	lane_start[0]=base
+	lane_start[1]=base+10.
+	lane_start[2]=base
 	lane_end=logical.x-22.
 func _gui_input(event:InputEvent):
 	var hit:bool=(event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT) or (event is InputEventScreenTouch and event.pressed)
@@ -136,13 +139,13 @@ func center(value:String,y:float,s:int,c:Color):
 	var dot:float=maxf(1.,roundf(float(s)/7.))
 	var w:float=value.length()*6.*dot-dot
 	txt(value,(logical.x-w)*.5,y,s,c)
-func sprite(pattern:Array,x:float,y:float,unit:float,palette:Dictionary):
+func sprite(pattern:Array,x:float,y:float,unit:float,palette:Dictionary,mirror:bool=false):
 	for row in range(pattern.size()):
 		var line:String=pattern[row]
 		for col in range(line.length()):
 			var k:String=line[col]
 			if palette.has(k):
-				rect(x+col*unit,y+row*unit,unit,unit,palette[k])
+				rect(x+(line.length()-1-col if mirror else col)*unit,y+row*unit,unit,unit,palette[k])
 func x_at(lane:int,position:float)->float:
 	return lerpf(lane_start[lane]+4.,lane_end-6.,position)
 func rail_y(lane:int)->float:
@@ -158,7 +161,7 @@ func patron(g:Dictionary,leaving:bool=false):
 	if leaving:
 		palette["c"]=SHIRT[kind].darkened(.26)
 		rect(x+4.,y-4.,8.,2.,GOLD)
-	sprite(GUEST,x,y,unit,palette)
+	sprite(GUEST,x,y,unit,palette,not leaving)
 func bartender(lane:int):
 	var unit:float=sprite_unit()
 	var x:float=maxf(2.,lane_start[lane]-14.*unit)
@@ -178,7 +181,7 @@ func glass(lane:int,pos:float,empty:bool,tip:bool=false):
 func scenery(room:Dictionary):
 	rect(0,0,logical.x,logical.y,BG)
 	rect(1,1,logical.x-2,25,room.wall)
-	for i in range(5):
+	for i in [0,4]:
 		var x:float=10.+float(i)*(logical.x-20.)/4.
 		rect(x-5,2,10,2,room.trim.darkened(.38))
 		rect(x-3,4,6,3,room.trim)

@@ -1003,6 +1003,14 @@ func test_retro():
 	for sz in layouts:
 		var area=Rect2(8,30,sz.x-16,sz.y-50)
 		retro.layout_in(area,sz)
+		# Call the actual draw geometry path even in headless CI. Previously
+		# a runtime typed-array assignment prevented the lane end from resetting.
+		retro.board.prepare_geometry()
+		assert(retro.board.lane_end<retro.board.logical.x,"OG rail clipped: "+str(sz))
+		for lane in range(3):
+			var far_guest:float=retro.board.x_at(lane,.98)+7.*retro.board.sprite_unit()
+			assert(far_guest<=retro.board.logical.x,"OG guest spawn clipped: "+str(sz))
+			assert(retro.board.x_at(lane,.055)>0.,"OG serving origin clipped")
 		for c in [retro.header,retro.footer,retro.board]:
 			assert(area.encloses(c.get_rect()),"OG bounds at "+str(sz))
 		var bounds=Rect2(Vector2.ZERO,retro.footer.size)
