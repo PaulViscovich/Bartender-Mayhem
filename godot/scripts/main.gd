@@ -1014,7 +1014,9 @@ func run_smoke_test():
 	for i in range(4):
 		shift.tick(.1);lounge.sync(shift,.1)
 	assert(walking_rig.walk>.8 and walking_rig.mood=="walk" and walking_rig.phase!=before_phase)
-	assert(walking_rig.materials.size()==3 and walking_rig.get_child_count()==3)
+	assert(walking_rig.skeleton.get_bone_count()==11)
+	assert(walking_rig.mesh_nodes.size()==1 and walking_rig.mesh_nodes[0].skin!=null)
+	assert(walking_rig.mesh_nodes[0].mesh.get_aabb().size.z>.10)
 	for i in range(15):
 		shift.tick(.2);lounge.sync(shift,.2);refresh()
 	assert(shift.remaining<73.0)
@@ -1053,7 +1055,9 @@ func run_smoke_test():
 	_process(.2)
 	assert(is_equal_approx(lounge.departures[served_id].time,paused_time))
 	resume_shift();assert(shift.state=="playing")
-	for i in range(45):lounge.sync(shift,.05)
+	for i in range(22):lounge.sync(shift,.05)
+	assert(absf(lounge.departures[served_id].person.rotation.y)>2.4,"Served patron turns to leave")
+	for i in range(23):lounge.sync(shift,.05)
 	assert(not lounge.departures.has(served_id))
 	# Missed customers react and leave instead of vanishing, without altering strikes.
 	var lost_id:int=shift.queues[1][0].id

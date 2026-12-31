@@ -1,0 +1,8 @@
+# Development handoff
+## 2026-12-31 — Consolidation candidate, v0.4.8
+- Canonical repository: PaulViscovich/Bartender-Mayhem, stable branch `main`. Previous v0.4.7 base: 4602ab3d3e7d423151bba06335b0ea1c71ed7f34.
+- Legacy Google prototype: PaulViscovich/Last-Call at bf227c2b0fd3b8fe66d14ec2d1603aa50284d287. Keep intact as a backup. It is a separate React/Three.js/Vite application, not a mergeable revision of the Godot game.
+- Carefully ported the Google prototype's Godot patron animation patch (patron_rig.gd, patron_motion.gdshader, lounge.gd); fixed skeleton setup and portable shader interpolation. Retains existing gameplay and original art/audio. No wholesale prototype or commercial arcade recreation imported.
+- Updated smoke tests to verify the actual skinned mesh, bones, geometric depth, and departure rotation; existing checks remain. Pull requests now trigger the existing build workflow.
+- Status: integration candidate proposed for review, not a production release. Verify Android and Web build results, rendered character quality, and physical device performance before merging. The live site is unchanged. See the PR for current test results.
+- Next session: review the integration PR, test the APK/web previews, merge if approved, then begin further work from the updated main. Use the same canonical repository and retain this handoff process.
