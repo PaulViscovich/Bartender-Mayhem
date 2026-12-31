@@ -62,7 +62,7 @@ func serve(drink:int)->String:
 	if customer.drink!=drink:
 		combo=0
 		if mode!="practice":customer.patience-=2.4
-		events.append({"type":"wrong","lane":selected});return "wrong"
+		events.append({"type":"wrong","lane":selected,"id":customer.id});return "wrong"
 	combo+=1;top_combo=maxi(top_combo,combo);served+=1
 	var earn:int=100+roundi(clampf(float(customer.patience)/float(customer.max),0.0,1.0)*40.0)+mini(combo-1,10)*20
 	score+=earn

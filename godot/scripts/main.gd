@@ -135,8 +135,21 @@ func _ready():
 			for a in args:
 				if a.begins_with("--venue="):venue=clampi(int(a.trim_prefix("--venue=")),0,ShiftState.VENUES.size()-1)
 			start_game("career",venue)
-			for i in range(14):shift.tick(.2)
-			lounge.sync(shift,0.0)
+			var motion_preview:bool="--patron-walk-preview" in args or "--patron-sip-preview" in args or "--patron-reaction-preview" in args
+			if motion_preview:
+				var ticks:int=9 if "--patron-walk-preview" in args else 23
+				for i in range(ticks):
+					shift.tick(.1);lounge.sync(shift,.1)
+				if "--patron-sip-preview" in args or "--patron-reaction-preview" in args:
+					shift.select(1)
+					var requested:int=shift.queues[1][0].drink
+					shift.serve(requested if "--patron-sip-preview" in args else (requested+1)%4)
+					process_events()
+					for i in range(15 if "--patron-sip-preview" in args else 7):
+						shift.tick(.05);lounge.sync(shift,.05)
+			else:
+				for i in range(14):shift.tick(.2)
+				lounge.sync(shift,0.0)
 			refresh()
 			toast.hide()
 			preview_mode=true
@@ -810,13 +823,13 @@ func process_events():
 	for event in shift.events:
 		match event.type:
 			"serve":
-				lounge.serve_animation(event.lane,event.drink);play_fx("serve")
+				lounge.serve_animation(event.lane,event.drink,event.id);play_fx("serve")
 				flash("+"+str(event.earn)+"  •  "+str(event.combo)+" ORDER STREAK" if event.combo>=3 else "+"+str(event.earn)+"  •  PERFECT ORDER")
 				status.text="Keep the orders flowing!"
 			"miss":
-				play_fx("miss");flash("CUSTOMER LOST!")
+				lounge.miss_animation(event.lane,event.id);play_fx("miss");flash("CUSTOMER LOST!")
 			"wrong":
-				play_fx("miss");flash("WRONG MIX!")
+				lounge.wrong_animation(event.id);play_fx("miss");flash("WRONG MIX!")
 			"empty":
 				play_fx("select");flash("NO ORDER YET")
 			"end":
@@ -995,6 +1008,13 @@ func run_smoke_test():
 	test_menu_layouts()
 	test_hud_layouts()
 	start_game("career")
+	var walking_id:int=shift.queues[0][0].id
+	var walking_rig:PatronRig=lounge.actors[walking_id].get_node("RenderedPatron")
+	var before_phase:float=walking_rig.phase
+	for i in range(4):
+		shift.tick(.1);lounge.sync(shift,.1)
+	assert(walking_rig.walk>.8 and walking_rig.mood=="walk" and walking_rig.phase!=before_phase)
+	assert(walking_rig.materials.size()==3 and walking_rig.get_child_count()==3)
 	for i in range(15):
 		shift.tick(.2);lounge.sync(shift,.2);refresh()
 	assert(shift.remaining<73.0)
@@ -1012,10 +1032,37 @@ func run_smoke_test():
 	station_buttons[0].pressed.emit()
 	assert(shift.selected==0)
 	var ordered:int=shift.queues[0][0].drink
+	var served_id:int=shift.queues[0][0].id
+	var rig:PatronRig=lounge.actors[served_id].get_node("RenderedPatron")
+	assert(rig.mood=="idle" or rig.mood=="impatient")
+	drink_buttons[(ordered+1)%4].pressed.emit()
+	assert(lounge.reactions.has(served_id))
+	for i in range(6):lounge.sync(shift,.05)
+	assert(rig.mood=="frustrated" and absf(rig.right_pose.y)>.2)
 	drink_buttons[ordered].pressed.emit()
 	assert(shift.score>=100 and shift.served==1)
+	assert(lounge.departures.has(served_id) and not lounge.actors.has(served_id))
+	var hand_at_rest:Vector3=rig.hand_position()
+	for i in range(15):lounge.sync(shift,.05)
+	assert(rig.mood=="sip" and rig.right_pose.y < -1.5)
+	assert(rig.hand_position().y>hand_at_rest.y+.25)
+	var cup:Node3D=lounge.departures[served_id].cup
+	assert(is_instance_valid(cup) and cup.position.distance_to(rig.position+rig.hand_position())<.20)
 	pause_shift();assert(shift.state=="paused")
+	var paused_time:float=lounge.departures[served_id].time
+	_process(.2)
+	assert(is_equal_approx(lounge.departures[served_id].time,paused_time))
 	resume_shift();assert(shift.state=="playing")
+	for i in range(45):lounge.sync(shift,.05)
+	assert(not lounge.departures.has(served_id))
+	# Missed customers react and leave instead of vanishing, without altering strikes.
+	var lost_id:int=shift.queues[1][0].id
+	shift.queues[1][0].patience=.001
+	shift.tick(.01);process_events();lounge.sync(shift,.10)
+	assert(shift.misses==1 and lounge.departures.has(lost_id))
+	for i in range(28):lounge.sync(shift,.10)
+	assert(not lounge.departures.has(lost_id))
+	print("PASS: rigged walking, idle, wrong-order gesture, hand-tracked sip, departure, and pause animation lifecycle.")
 	show_settings();close_modal()
 	show_menu()
 	for i in range(ShiftState.VENUES.size()):
@@ -1026,7 +1073,13 @@ func run_smoke_test():
 		assert(lounge.wall_art.resource_path.ends_with("venue_%d.webp"%i))
 		assert(lounge.venue_decor.get_child_count()>=5 and lounge.counter_group.get_child_count()>=9)
 		for variant in range(2):
-			assert(ResourceLoader.exists("res://assets/realistic/patron_%d_%d.webp"%[i,variant]))
+			var path:String="res://assets/realistic/patron_%d_%d.webp"%[i,variant]
+			assert(ResourceLoader.exists(path))
+			var test_rig:=PatronRig.new()
+			test_rig.setup(load(path),2.4,i,variant,123)
+			test_rig.animate(.05,true)
+			assert(test_rig.materials.size()==3 and test_rig.hand_position().is_finite())
+			test_rig.free()
 		assert(music_key==ShiftState.VENUES[i].track)
 		assert(music_player.stream!=null and music_player.stream.loop)
 		var fx:AudioStream=get_track("fx_"+ShiftState.VENUES[i].track,false)

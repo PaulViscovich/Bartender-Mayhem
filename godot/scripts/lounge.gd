@@ -17,6 +17,8 @@ var camera:Camera3D
 var architecture:Node3D
 var customers:Node3D
 var actors:Dictionary={}
+var departures:Dictionary={}
+var reactions:Dictionary={}
 var lane_lights:Array[MeshInstance3D]=[]
 var station_mats:Array[StandardMaterial3D]=[]
 var key_light:DirectionalLight3D
@@ -276,6 +278,9 @@ func clear_customers():
 	for a in actors.values():
 		if is_instance_valid(a):a.queue_free()
 	actors.clear()
+	for entry in departures.values():
+		if is_instance_valid(entry.person):entry.person.queue_free()
+	departures.clear();reactions.clear()
 # Matched original rendered figures in the real 3D queue space.
 # Retain correct scale, occlusion, floor contact, and depth behind the bar.
 func make_patron(c:Dictionary)->Node3D:
@@ -289,18 +294,10 @@ func make_patron(c:Dictionary)->Node3D:
 	var variant:int=(int(c.patron)+int(c.id))%2
 	var key:=str(theme_index)+":"+str(variant)
 	if not patron_art.has(key):patron_art[key]=load("res://assets/realistic/patron_%d_%d.webp"%[theme_index,variant])
-	var figure:=Sprite3D.new();figure.name="RenderedPatron"
-	figure.texture=patron_art[key]
+	var figure:=PatronRig.new();figure.name="RenderedPatron"
 	var height:float=2.46 if variant==0 else 2.35
-	figure.pixel_size=height/float(figure.texture.get_height())
-	figure.position.y=height*.5+.04
-	figure.billboard=BaseMaterial3D.BILLBOARD_FIXED_Y
-	figure.alpha_cut=SpriteBase3D.ALPHA_CUT_DISCARD
-	figure.alpha_scissor_threshold=.48
-	figure.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	figure.shaded=false
-	figure.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	figure.modulate=Color("#d8e4fa") if theme_index in [5,6] else Color("#f4e6d7")
+	figure.position.y=.04
+	figure.setup(patron_art[key],height,theme_index,variant,int(c.id))
 	person.add_child(figure)
 	return person
 func sync(shift:ShiftState,dt:float):
@@ -314,12 +311,17 @@ func sync(shift:ShiftState,dt:float):
 			live[id]=true
 			if not actors.has(id):actors[id]=make_patron(c)
 			var person:Node3D=actors[id]
-			var moving:bool=not c.ready and float(c.pos)<1.0-float(n)*1.65-.03
-			var stride:float=sin(clock*10.5+float(id)) if moving else 0.
-			person.position=Vector3(x+(float(n%2)*0.14),absf(stride)*.024,c.pos)
+			var target:float=1.0-float(n)*1.65
+			var moving:bool=not c.ready and float(c.pos)<target-.025
+			person.position=Vector3(x+(float(n%2)*0.14),0.0,c.pos)
 			person.scale=Vector3.ONE
-			var figure:Sprite3D=person.get_node("RenderedPatron")
-			figure.rotation.z=stride*.013 if moving else sin(clock*1.45+id)*.006
+			var figure:PatronRig=person.get_node("RenderedPatron")
+			var react:float=float(reactions.get(id,0.0))
+			figure.animate(dt,moving,float(c.patience)/maxf(1.,float(c.max)),"wrong" if react>0. else "",1.-react/.75)
+			if react>0.:
+				react-=dt
+				if react<=0.:reactions.erase(id)
+				else:reactions[id]=react
 		if lane<station_mats.size():
 			var color:Color=accent if lane==shift.selected else accent.darkened(.65)
 			station_mats[lane].albedo_color=color
@@ -329,12 +331,53 @@ func sync(shift:ShiftState,dt:float):
 		if not live.has(id):
 			if is_instance_valid(actors[id]):actors[id].queue_free()
 			actors.erase(id)
-func serve_animation(lane:int,drink:int):
-	var cup=glass(self,ShiftState.DRINKS[drink].color)
-	cup.position=Vector3(lane_x(lane),1.12,3.0)
-	var tween=create_tween()
-	tween.tween_property(cup,"position",Vector3(lane_x(lane),1.15,1.55),.38).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tween.tween_interval(.20)
-	tween.tween_callback(cup.queue_free)
+	advance_departures(dt)
+func begin_departure(id:int,lane:int,kind:String,drink:int=-1):
+	if not actors.has(id):return
+	var person:Node3D=actors[id]
+	actors.erase(id);reactions.erase(id)
+	var cup:Node3D=null
+	if kind=="served":
+		cup=glass(person,ShiftState.DRINKS[drink].color)
+		cup.position=Vector3(0.,1.12,3.0-person.position.z)
+	var side:float=-1.0 if lane==0 else (1.0 if lane==2 else (-1.0 if id%2==0 else 1.0))
+	departures[id]={"person":person,"time":0.0,"lane":lane,"kind":kind,"side":side,"cup":cup,"start_z":person.position.z}
+func serve_animation(lane:int,drink:int,id:int):
+	begin_departure(id,lane,"served",drink)
+func miss_animation(lane:int,id:int):
+	begin_departure(id,lane,"missed")
+func wrong_animation(id:int):
+	if actors.has(id):reactions[id]=.75
+func advance_departures(dt:float):
+	# Departures animate independently of the active queue. They do not delay
+	# scoring, the next customer or the timer, and pause with the shift.
+	for id in departures.keys():
+		var entry:Dictionary=departures[id]
+		var person:Node3D=entry.person
+		if not is_instance_valid(person):
+			departures.erase(id);continue
+		var t:float=float(entry.time)+dt;entry.time=t
+		var served:bool=entry.kind=="served"
+		var leave_at:float=1.20 if served else .45
+		var travel:float=maxf(0.,t-leave_at)
+		var side:float=entry.side
+		var sidestep:float=smoothstep(.20,.9,t) if served else smoothstep(.06,.78,t)
+		var retreat:float=smoothstep(0.,1.58,travel)
+		person.position=Vector3(lane_x(entry.lane)+side*(sidestep*.98+retreat*.40),0.,lerpf(float(entry.start_z),-5.7,retreat))
+		person.rotation.y=side*.48*smoothstep(leave_at,leave_at+.40,t)
+		var figure:PatronRig=person.get_node("RenderedPatron")
+		if served and t<1.26:figure.animate(dt,false,1.,"serve",t)
+		elif not served and t<.73:figure.animate(dt,false,0.,"miss",t/.73)
+		else:figure.animate(dt,true)
+		if is_instance_valid(entry.cup):
+			var cup:Node3D=entry.cup
+			var hand:Vector3=figure.position+figure.hand_position(1)+Vector3(0.,-.08,.035)
+			var grab:float=smoothstep(0.,.35,t)
+			var from:Vector3=Vector3(lane_x(entry.lane)-person.position.x,1.12,3.0-person.position.z)
+			cup.position=from.lerp(hand,grab)
+			cup.rotation.z=-.43*smoothstep(.50,.72,t)*(1.-smoothstep(.93,1.21,t))
+		if travel>=1.60:
+			person.queue_free();departures.erase(id)
+		else:departures[id]=entry
 func order_point(lane:int)->Vector2:
 	return camera.unproject_position(Vector3(lane_x(lane),2.72,1.0))
