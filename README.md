@@ -1,10 +1,15 @@
 # Last Call: Bartender Mayhem
-**PAVSoftworks — v0.1.0**
+**PAVSoftworks — v0.1.1**
 
 Original, fast-paced cocktail-service arcade game. Real-time WebGL 3D bar, a touchscreen-ready interface, keyboard controls, a career, endless mode, practice and persistent local scores.
 
 ## Play the web build
 Serve the `dist/` directory with a static web server (HTTPS recommended). Open `index.html` to play. On Android Chrome, the hosted version can also be added to the Home screen as a PWA.
+
+## v0.1.1
+- Fixed a missing playfield ID that halted animation, the shift clock, and incoming orders.
+- Frame scheduling recovers from render failures; Android content respects system bars and display cutouts.
+- Updated the offline cache so the new web build replaces the previous version.
 
 ## Controls
 - Stations: tap one of the three station buttons, or press 1–3.
@@ -13,7 +18,7 @@ Serve the `dist/` directory with a static web server (HTTPS recommended). Open `
 - Escape or pause button pauses the shift.
 
 ## Android app (native WebView package)
-The Android project packages the static web files directly into the APK. It does not require network access at runtime. It supports portrait and landscape, immersive mode, hardware-accelerated WebGL and local storage.
+The Android project packages the static web files directly into the APK. It does not require network access at runtime. It supports portrait and landscape, system-bar-safe content, hardware-accelerated WebGL and local storage.
 
 To build, install JDK 17, Gradle 8.9, and Android SDK platform 35. From the project root:
 ```sh

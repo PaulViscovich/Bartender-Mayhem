@@ -12,6 +12,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Test gameplay frame loop
+        run: node tests/play-loop.test.js
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -33,6 +35,6 @@ jobs:
         run: gradle :app:assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
-          name: Bartender-Mayhem-v0.1.0-debug
+          name: Bartender-Mayhem-v0.1.1-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
