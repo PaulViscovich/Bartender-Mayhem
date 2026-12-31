@@ -2,3 +2,6 @@ android/.gradle/
 android/app/build/
 android/local.properties
 *.apk
+godot/.godot/
+godot/build/
+godot/*.tmp

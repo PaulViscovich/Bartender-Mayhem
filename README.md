@@ -1,36 +1,22 @@
-# Last Call: Bartender Mayhem
-**PAVSoftworks — v0.1.1**
+# Last Call: Bartender Mayhem · v0.2.0
+PAVSoftworks. Original fast-paced cocktail-service arcade game.
 
-Original, fast-paced cocktail-service arcade game. Real-time WebGL 3D bar, a touchscreen-ready interface, keyboard controls, a career, endless mode, practice and persistent local scores.
+## Native Godot revision
+The game has been migrated from the initial WebView prototype to the same Godot 4.8 engine used by Kami Kazi Drive 2. The game uses Godot's 3D renderer with a detailed marble-and-walnut service island, real 3D lights, cocktail equipment, animated queues, high-resolution photographic lounge backgrounds, and original photoreal character billboard artwork. The human characters are high-resolution 2D cutouts moving in 3D space, not skeletal 3D meshes. Three venue themes, career and endless play, practice, scoring, saved best score, pause, safe-area layout and keyboard/touch controls are preserved.
 
-## Play the web build
-Serve the `dist/` directory with a static web server (HTTPS recommended). Open `index.html` to play. On Android Chrome, the hosted version can also be added to the Home screen as a PWA.
+The native build includes synthesized original arcade sound effects. Full original instrumental soundtracks are pending; no other project's music is reused.
 
-## v0.1.1
-- Fixed a missing playfield ID that halted animation, the shift clock, and incoming orders.
-- Frame scheduling recovers from render failures; Android content respects system bars and display cutouts.
-- Updated the offline cache so the new web build replaces the previous version.
+## Build and play
+- Open `godot/project.godot` in Godot 4.8 or run `godot --path godot`.
+- Local smoke test after import: `godot --headless --path godot -- --smoke-test --safe-preview`.
+- GitHub Actions exports the native Android APK and a browser WebGL edition; look for separate APK, Web, and rendered preview artifacts.
+- Godot exports support ARM64 Android and x86-64 emulators.
+- Debug APKs are intended for testing. If Android reports a signature conflict, uninstall the previous debug APK first.
+- Serve the exported browser folder using a static HTTPS host. The Web export compresses the large engine binary for hosting, and decompresses it in a modern browser.
 
 ## Controls
-- Stations: tap one of the three station buttons, or press 1–3.
-- Drinks: tap a recipe or press Q/W/E/R.
-- Match the requested order before the patience bar runs out.
-- Escape or pause button pauses the shift.
+Tap a station, then match the requested drink. On keyboard press 1–3 and Q/W/E/R. Correct service builds combo tips; three misses ends a shift. Practice has unlimited time and no strikes.
 
-## Android app (native WebView package)
-The Android project packages the static web files directly into the APK. It does not require network access at runtime. It supports portrait and landscape, system-bar-safe content, hardware-accelerated WebGL and local storage.
+The previous Java/WebView prototype is retained in the older source and is no longer the APK build target.
 
-To build, install JDK 17, Gradle 8.9, and Android SDK platform 35. From the project root:
-```sh
-cd android
-gradle :app:assembleDebug
-```
-The APK is generated at `android/app/build/outputs/apk/debug/app-debug.apk`. GitHub Actions contains a workflow that produces a debug APK artifact on manual runs or pushes to main.
-
-## Audio
-Version 0.1 uses synthesized original UI and game sound effects. The full original instrumental music tracks were generated for the game but could not be transferred to the build. To add the songs, place stereo MP3 files in `dist/assets/track0.mp3` and `track1.mp3`, then enable the track list at the top of `dist/game.js`. The built-in player loops the music and honors the music volume preference.
-
-## Graphics
-Original 3D scene geometry, diverse stylized customers, venue palettes, animated particles and AI-generated title artwork. The graphics quality toggle changes rendering resolution.
-
-© PAVSoftworks. All rights reserved.
+© PAVSoftworks.

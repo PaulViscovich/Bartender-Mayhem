@@ -1,0 +1,260 @@
+class_name LoungeScene
+extends Node3D
+
+const LANE_X=[-3.10,0.0,3.10]
+const BACKDROPS=["res://assets/copper.webp","res://assets/neon.webp","res://assets/skyline.webp"]
+const PATRONS=["res://assets/patron0.webp","res://assets/patron1.webp","res://assets/patron2.webp","res://assets/patron3.webp"]
+var camera:Camera3D
+var architecture:Node3D
+var customers:Node3D
+var actors:Dictionary={}
+var lane_lights:Array[MeshInstance3D]=[]
+var station_mats:Array[StandardMaterial3D]=[]
+var key_light:DirectionalLight3D
+var fill_light:DirectionalLight3D
+var ambient:WorldEnvironment
+var theme_index:int=-1
+var clock:float=0.0
+var accent:Color=Color("#5af2d2")
+var quality:bool=true
+var shadow_mat:StandardMaterial3D
+var patron_textures:Array[Texture2D]=[]
+func _ready():
+	ambient=WorldEnvironment.new()
+	var env=Environment.new()
+	env.background_mode=Environment.BG_COLOR
+	env.background_color=Color("#09101b")
+	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color=Color("#dae6f9")
+	env.ambient_light_energy=0.64
+	env.tonemap_mode=Environment.TONE_MAPPER_FILMIC
+	ambient.environment=env
+	add_child(ambient)
+	key_light=DirectionalLight3D.new()
+	key_light.rotation_degrees=Vector3(-48,-22,0)
+	key_light.light_energy=1.25
+	key_light.shadow_enabled=true
+	key_light.directional_shadow_max_distance=25
+	add_child(key_light)
+	fill_light=DirectionalLight3D.new()
+	fill_light.rotation_degrees=Vector3(-30,155,0)
+	fill_light.light_energy=0.45
+	fill_light.light_color=Color("#a5c5ff")
+	add_child(fill_light)
+	camera=Camera3D.new()
+	camera.projection=Camera3D.PROJECTION_ORTHOGONAL
+	camera.keep_aspect=Camera3D.KEEP_HEIGHT
+	camera.current=true
+	add_child(camera)
+	shadow_mat=material(Color(0.015,0.02,0.031,0.38),0.99,0.0)
+	shadow_mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	for file in PATRONS:
+		patron_textures.append(load(file) if ResourceLoader.exists(file) else null)
+	customers=Node3D.new()
+	add_child(customers)
+	set_venue(0)
+	frame_camera(Vector2(1280,500))
+func material(c:Color,rough:float=0.6,metal:float=0.0)->StandardMaterial3D:
+	var m=StandardMaterial3D.new()
+	m.albedo_color=c;m.roughness=rough;m.metallic=metal
+	m.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	return m
+func lit(c:Color,energy:float=0.8)->StandardMaterial3D:
+	var m=material(c,0.45)
+	m.emission_enabled=true;m.emission=c;m.emission_energy_multiplier=energy
+	return m
+func mesh_box(parent:Node3D,at:Vector3,dimensions:Vector3,mat:Material)->MeshInstance3D:
+	var obj=MeshInstance3D.new()
+	var mesh=BoxMesh.new();mesh.size=dimensions
+	obj.mesh=mesh;obj.material_override=mat;obj.position=at
+	parent.add_child(obj);return obj
+func cylinder(parent:Node3D,at:Vector3,rad_top:float,rad_bottom:float,height:float,mat:Material,sides:int=32)->MeshInstance3D:
+	var obj=MeshInstance3D.new()
+	var m=CylinderMesh.new()
+	m.top_radius=rad_top;m.bottom_radius=rad_bottom;m.height=height;m.radial_segments=sides
+	obj.mesh=m;obj.material_override=mat;obj.position=at
+	parent.add_child(obj);return obj
+func ball(parent:Node3D,at:Vector3,dimensions:Vector3,mat:Material)->MeshInstance3D:
+	var obj=MeshInstance3D.new()
+	var mesh=SphereMesh.new();mesh.radius=0.5;mesh.height=1.0;mesh.radial_segments=24;mesh.rings=12
+	obj.mesh=mesh;obj.scale=dimensions;obj.material_override=mat;obj.position=at
+	parent.add_child(obj);return obj
+func texture_wall(index:int):
+	var quad=MeshInstance3D.new()
+	var mesh=QuadMesh.new();mesh.size=Vector2(17.2,9.675)
+	quad.mesh=mesh
+	var m=material(Color.WHITE)
+	m.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.cull_mode=BaseMaterial3D.CULL_DISABLED
+	if ResourceLoader.exists(BACKDROPS[index]):m.albedo_texture=load(BACKDROPS[index])
+	else:m.albedo_color=ShiftState.VENUES[index].wall
+	quad.material_override=m;quad.position=Vector3(0,3.8,-5.7)
+	quad.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	architecture.add_child(quad)
+func set_venue(index:int):
+	if theme_index==index:return
+	theme_index=index
+	if is_instance_valid(architecture):architecture.queue_free()
+	architecture=Node3D.new()
+	add_child(architecture)
+	var v:Dictionary=ShiftState.VENUES[index]
+	accent=v.accent
+	key_light.light_color=v.light
+	ambient.environment.ambient_light_color=Color("#b3d0db") if index==0 else Color("#c1c1f3")
+	var dark=material(Color("#101922"),.77)
+	var brass=material(Color("#bb8a42") if index!=1 else Color("#a9bbd8"),.28,.82)
+	var black=material(Color("#18212b"),.40,.24)
+	var stone=ShaderMaterial.new()
+	stone.shader=preload("res://scripts/polished_top.gdshader")
+	stone.set_shader_parameter("base_color",Color("#182631") if index==0 else Color("#1c2135"))
+	var wood=ShaderMaterial.new()
+	wood.shader=preload("res://scripts/walnut.gdshader")
+	wood.set_shader_parameter("base_color",v.wood)
+	var led=lit(accent,1.6)
+	texture_wall(index)
+	# Stone floor, with individual seams, brushed brass tracks and inset mats.
+	var floor_m=material(Color("#17242d") if index==0 else Color("#121923"),.54,.10)
+	mesh_box(architecture,Vector3(0,-.14,-.80),Vector3(17,.25,13),floor_m)
+	for x in range(-8,9):
+		mesh_box(architecture,Vector3(float(x),.002,-.8),Vector3(.012,.01,13),dark)
+	for z in range(-6,6):
+		mesh_box(architecture,Vector3(0,.003,float(z)),Vector3(17,.01,.012),dark)
+	# Outer walls and lit support columns, without occluding the customers.
+	for side in [-1,1]:
+		var sx:float=side*6.4
+		mesh_box(architecture,Vector3(sx,2.0,-2.1),Vector3(.25,4.0,6.1),dark)
+		mesh_box(architecture,Vector3(sx-side*.13,2.3,-4.9),Vector3(.10,4.5,.18),brass)
+		mesh_box(architecture,Vector3(sx-side*.20,2.3,-4.82),Vector3(.036,4.3,.08),led)
+	# Cocktail island with polished marble top, underlight, brass nosing and walnut flutes.
+	mesh_box(architecture,Vector3(0,.49,2.65),Vector3(10.55,.94,1.38),wood)
+	for i in range(56):
+		mesh_box(architecture,Vector3(-5.13+float(i)*.185,.49,3.36),Vector3(.115,.83,.035),wood)
+	mesh_box(architecture,Vector3(0,.105,3.39),Vector3(10.68,.11,.065),brass)
+	mesh_box(architecture,Vector3(0,.85,3.39),Vector3(10.68,.050,.07),led)
+	mesh_box(architecture,Vector3(0,1.001,2.65),Vector3(10.86,.14,1.62),stone)
+	mesh_box(architecture,Vector3(0,1.04,3.48),Vector3(10.86,.036,.055),brass)
+	mesh_box(architecture,Vector3(0,.19,3.64),Vector3(10.45,.06,.09),brass)
+	lane_lights.clear();station_mats.clear()
+	for i in range(3):
+		var x:float=LANE_X[i]
+		mesh_box(architecture,Vector3(x,.017,-1.15),Vector3(2.48,.035,5.2),material(Color("#142a2c") if index==0 else Color("#1c2037"),.9))
+		for edge in [-1,1]:
+			var ex:float=x+edge*1.23
+			mesh_box(architecture,Vector3(ex,.047,-1.15),Vector3(.033,.025,5.2),led)
+			for z in [-3.6,-.6]:
+				cylinder(architecture,Vector3(ex,.46,z),.038,.038,.92,brass,16)
+				ball(architecture,Vector3(ex,.94,z),Vector3(.105,.105,.105),brass)
+			mesh_box(architecture,Vector3(ex,.78,-2.1),Vector3(.044,.04,3.0),brass)
+		mesh_box(architecture,Vector3(x,1.09,2.48),Vector3(2.62,.035,1.10),black)
+		var sm=lit(accent.darkened(.55),.4)
+		var stripe=mesh_box(architecture,Vector3(x,1.11,3.016),Vector3(2.57,.025,.046),sm)
+		lane_lights.append(stripe);station_mats.append(sm)
+		# Real cocktail equipment: chrome shaker, jigger, glassware, garnish trays.
+		cylinder(architecture,Vector3(x-1.05,1.26,2.95),.105,.135,.31,brass)
+		cylinder(architecture,Vector3(x-1.05,1.45,2.95),.082,.104,.075,brass)
+		cylinder(architecture,Vector3(x-1.05,1.51,2.95),.055,.07,.045,brass)
+		cylinder(architecture,Vector3(x+.98,1.16,2.94),.115,.065,.15,brass)
+		cylinder(architecture,Vector3(x+.98,1.07,2.94),.065,.105,.10,brass)
+		for j in range(3):
+			var bcol:Color=ShiftState.DRINKS[(i+j)%4].color.darkened(.18)
+			bottle(architecture,Vector3(x-.86+float(j)*.30,1.1,1.98),bcol,brass)
+		for j in range(2):
+			var g=glass(architecture,ShiftState.DRINKS[(i+j)%4].color)
+			g.position=Vector3(x+.72+float(j)*.28,1.1,2.09)
+		# Station plate facing patrons: a crisp brass-edged numeral in 3D.
+		var mark=Label3D.new()
+		mark.text=str(i+1);mark.font_size=90;mark.pixel_size=.006;mark.modulate=Color("#c5d8da")
+		mark.outline_size=6;mark.position=Vector3(x,.54,3.38)
+		architecture.add_child(mark)
+	# Subtle wall/wash lighting retains realistic materials in each venue.
+	for x in [-4.5,0.0,4.5]:
+		var strip=mesh_box(architecture,Vector3(x,3.85,-5.46),Vector3(3.2,.035,.08),led)
+		strip.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+func bottle(parent:Node3D,at:Vector3,col:Color,metal:Material):
+	var glass_mat=material(col,.24,.12)
+	cylinder(parent,at+Vector3(0,.14,0),.095,.095,.28,glass_mat)
+	cylinder(parent,at+Vector3(0,.3,0),.046,.091,.075,glass_mat)
+	cylinder(parent,at+Vector3(0,.36,0),.043,.043,.06,glass_mat)
+	cylinder(parent,at+Vector3(0,.405,0),.047,.047,.04,metal)
+	mesh_box(parent,at+Vector3(0,.14,.096),Vector3(.14,.13,.009),material(Color("#eee1c4"),.72))
+func glass(parent:Node3D,col:Color)->Node3D:
+	var holder=Node3D.new();parent.add_child(holder)
+	var rim=material(Color("#d9efff"),.15,.4)
+	var liquid=material(col,.26,.07)
+	var translucent=material(Color(.65,.89,.99,.31),.12,.0)
+	translucent.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	cylinder(holder,Vector3(0,.12,0),.105,.084,.24,translucent)
+	cylinder(holder,Vector3(0,.10,0),.092,.073,.176,liquid)
+	cylinder(holder,Vector3(0,.242,0),.107,.107,.016,rim)
+	cylinder(holder,Vector3(0,.014,0),.086,.086,.025,rim)
+	ball(holder,Vector3(.087,.243,0),Vector3(.085,.085,.085),material(col.lightened(.22),.57))
+	return holder
+func frame_camera(s:Vector2):
+	if s.x<1 or s.y<1:return
+	var aspect:float=s.x/s.y
+	var height:float=7.7 if aspect<1.1 else 6.7
+	camera.size=maxf(height,11.7/aspect)
+	camera.position=Vector3(0,7.0 if aspect<1.1 else 5.45,12.5)
+	camera.look_at(Vector3(0,1.45,-.9))
+func set_quality(high:bool):
+	quality=high;key_light.shadow_enabled=high
+func clear_customers():
+	for a in actors.values():
+		if is_instance_valid(a):a.queue_free()
+	actors.clear()
+func make_patron(c:Dictionary)->Node3D:
+	var person=Node3D.new();customers.add_child(person)
+	var shadow=cylinder(person,Vector3(0,.017,0),.42,.42,.014,shadow_mat,24)
+	shadow.scale.z=.72;shadow.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var tex:Texture2D=patron_textures[int(c.patron)]
+	if tex!=null:
+		var sprite=Sprite3D.new()
+		sprite.name="PatronArtwork";sprite.texture=tex;sprite.pixel_size=2.55/float(tex.get_height());sprite.position.y=1.28
+		sprite.billboard=BaseMaterial3D.BILLBOARD_FIXED_Y
+		sprite.alpha_cut=SpriteBase3D.ALPHA_CUT_DISCARD
+		sprite.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		sprite.shaded=false;sprite.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		person.add_child(sprite)
+	else:
+		var shirt=material(ShiftState.DRINKS[int(c.drink)].color.darkened(.35),.76)
+		var skin=material(Color("#b67a56"),.75)
+		ball(person,Vector3(0,1.5,0),Vector3(.8,1.0,.55),shirt)
+		ball(person,Vector3(0,2.13,0),Vector3(.53,.65,.52),skin)
+		for sign in [-1,1]:
+			cylinder(person,Vector3(sign*.16,.47,0),.12,.12,.91,material(Color("#232934")))
+	return person
+func sync(shift:ShiftState,dt:float):
+	clock+=dt
+	var live:Dictionary={}
+	for lane in range(3):
+		var x:float=LANE_X[lane]
+		for n in range(shift.queues[lane].size()):
+			var c:Dictionary=shift.queues[lane][n]
+			var id:int=c.id
+			live[id]=true
+			if not actors.has(id):actors[id]=make_patron(c)
+			var person:Node3D=actors[id]
+			var walk:float=0.0 if c.ready else sin(clock*10.5+float(id))*0.026
+			person.position=Vector3(x+(float(n%2)*0.14),walk,c.pos)
+			person.scale=Vector3.ONE
+			if person.has_node("PatronArtwork"):
+				var s:Sprite3D=person.get_node("PatronArtwork")
+				s.modulate=Color(1.0,1.0,1.0,1.0) if n==0 else Color(.79,.85,.90,1.0)
+		if lane<station_mats.size():
+			var color:Color=accent if lane==shift.selected else accent.darkened(.65)
+			station_mats[lane].albedo_color=color
+			station_mats[lane].emission=color
+			station_mats[lane].emission_energy_multiplier=1.5 if lane==shift.selected else .35
+	for id in actors.keys():
+		if not live.has(id):
+			if is_instance_valid(actors[id]):actors[id].queue_free()
+			actors.erase(id)
+func serve_animation(lane:int,drink:int):
+	var cup=glass(self,ShiftState.DRINKS[drink].color)
+	cup.position=Vector3(LANE_X[lane],1.12,3.0)
+	var tween=create_tween()
+	tween.tween_property(cup,"position",Vector3(LANE_X[lane],1.15,1.55),.38).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_interval(.20)
+	tween.tween_callback(cup.queue_free)
+func order_point(lane:int)->Vector2:
+	return camera.unproject_position(Vector3(LANE_X[lane],2.72,1.0))
