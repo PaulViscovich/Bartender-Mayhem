@@ -39,6 +39,7 @@ var misses_value:Label
 var combo_caption:Label
 var combo_value:Label
 var pause_button:Button
+var pause_marks:Array[ColorRect]=[]
 var station_buttons:Array[Button]=[]
 var station_pointers:Array[ProgressBar]=[]
 var station_titles:Array[Label]=[]
@@ -143,7 +144,10 @@ func build_hud():
 	misses_value=text_label("○ ○ ○",22,AMBER,HORIZONTAL_ALIGNMENT_CENTER);header.add_child(misses_value)
 	combo_caption=text_label("COMBO",13,MUTED,HORIZONTAL_ALIGNMENT_CENTER);header.add_child(combo_caption)
 	combo_value=text_label("×1",27,CYAN,HORIZONTAL_ALIGNMENT_CENTER);header.add_child(combo_value)
-	pause_button=button("Ⅱ",pause_shift);header.add_child(pause_button)
+	pause_button=button("",pause_shift);header.add_child(pause_button)
+	for i in range(2):
+		var mark=ColorRect.new();mark.color=INK;mark.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		pause_button.add_child(mark);pause_marks.append(mark)
 	footer=Panel.new();footer.add_theme_stylebox_override("panel",style(Color("#0b1520"),Color("#264653"),0));game_hud.add_child(footer)
 	for i in range(3):
 		# Child labels and a dedicated bottom meter remain inside the full
@@ -305,7 +309,10 @@ func layout_hud(area:Rect2,portrait:bool,u:float):
 		place(captions[i],x,3*q,statw,caption_h)
 		place(values[i],x,caption_h+5*q,statw,hh-caption_h-7*q)
 	var pauseh:float=minf(hh-8*q,maxf(37,50*q))
-	font(pause_button,26*q);place(pause_button,w-pausew-pad,(hh-pauseh)*.5,pausew,pauseh)
+	place(pause_button,w-pausew-pad,(hh-pauseh)*.5,pausew,pauseh)
+	var mark_w:float=maxf(3,4*q);var mark_h:float=maxf(12,21*q);var mark_gap:float=maxf(3,4*q)
+	for i in range(2):
+		place(pause_marks[i],(pausew-2*mark_w-mark_gap)*.5+i*(mark_w+mark_gap),(pauseh-mark_h)*.5,mark_w,mark_h)
 	var wh:float=maxf(1.0,h-hh-fh)
 	place(world,sl,st+hh,w,wh)
 	lounge.frame_camera(Vector2(w,wh))
@@ -692,9 +699,16 @@ func run_smoke_test():
 		shift.tick(.2);lounge.sync(shift,.2);refresh()
 	assert(shift.remaining<73.0)
 	assert(shift.queues[0][0].ready)
-	assert(shift.serve(shift.queues[0][0].drink)=="served")
+	# Confirm real interactive card signals, including the newly separated text.
+	for i in range(3):
+		if not drink_bubbles[i].visible:continue
+		assert(bubble_texts[i].get_rect().end.y<bubble_meters[i].position.y,"World order tag meter overlaps text")
+		assert(Rect2(Vector2.ZERO,drink_bubbles[i].size+Vector2(.1,.1)).encloses(bubble_meters[i].get_rect()))
+	station_buttons[0].pressed.emit()
+	assert(shift.selected==0)
+	var ordered:int=shift.queues[0][0].drink
+	drink_buttons[ordered].pressed.emit()
 	assert(shift.score>=100 and shift.served==1)
-	process_events()
 	pause_shift();assert(shift.state=="paused")
 	resume_shift();assert(shift.state=="playing")
 	show_settings();close_modal()
@@ -702,5 +716,5 @@ func run_smoke_test():
 	assert(shift.venue==2 and shift.mode=="practice")
 	assert(safe_insets(Vector2(720,1280)).y>=64 if "--safe-preview" in OS.get_cmdline_user_args() else true)
 	show_menu()
-	print("PASS: Godot scene, safe areas, customer arrivals, shift, scoring, venue transition, settings, and pause.")
+	print("PASS: Godot scene, safe areas, customer arrivals, station/drink button signals, order meters, scoring, venue transition, settings, and pause.")
 	get_tree().quit()
