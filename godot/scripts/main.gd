@@ -1278,6 +1278,7 @@ func run_smoke_test():
 		assert(modern.active and modern.game.venue==i and modern.game.mode=="practice")
 		var mboard:ModernLaneBoard=modern.board
 		assert(mboard.room.rails.size()==4 and mboard.room.wall_art.resource_path.ends_with("venue_%d.webp"%i))
+		assert(mboard.room.backbar.index==i and mboard.room.side_lounges.size()==2 and mboard.room.side_lounges[0].index==i)
 		start_game("practice",i)
 		assert(shift.venue==i and shift.mode=="practice")
 		assert(lounge.wall_art.resource_path.ends_with("venue_%d.webp"%i))
@@ -1382,7 +1383,13 @@ func test_modern_lanes():
 			var center:Vector3=room.rail_point(lane,.5)
 			assert(room.bar_width<=room.MAX_RAIL_LENGTH+.001 and room.bar_width>=room.MIN_RAIL_LENGTH-.001,"Compact counter length")
 			var aspect:float=b.size.x/b.size.y
-			var prior_width:float=maxf(4.35,room.camera.size*aspect*.87-(1.60 if aspect<1. else 2.35)-absf(sin(room.camera_yaw))*9.)
+			var old_size:float=12.9 if aspect<1. else 13.6+maxf(0.,aspect-2.)*.50
+			var prior_width:float=maxf(4.35,old_size*aspect*.87-(1.60 if aspect<1. else 2.35)-absf(sin(room.camera_yaw))*9.)
+			assert(room.camera.size<old_size and room.ACTOR_SCALE>1.,"Larger graphics and closer framing")
+			assert(is_instance_valid(room.backbar) and room.backbar.prop_count>200,"Modeled shelves and bottles")
+			for wing in room.side_lounges:
+				assert(wing.prop_count>10)
+				if wing.visible:assert(absf(wing.position.x)-wing.WING_HALF_WIDTH>=room.service_aisle_x()+room.DECOR_GAP-.001,"Furniture outside serving aisles")
 			assert(room.bar_width<prior_width,"Counter shorter than v0.5.3")
 			var guest:Vector3=room.guest_point(lane,.5)
 			var server:Vector3=room.bartender_point(lane,.5)
@@ -1395,7 +1402,7 @@ func test_modern_lanes():
 				# Character bounds, not just the countertop, must stay in
 				# view even on ultrawide phones. Check both guest and player.
 				for base in [b.room.guest_point(lane,x),b.room.bartender_point(lane,x),Vector3(room.service_aisle_x(),0.,server.z)]:
-					for corner in [Vector3(-.32,0.,-.25),Vector3(.32,0.,.25),Vector3(-.32,2.30,-.25),Vector3(.32,2.30,.25)]:
+					for corner in [Vector3(-.37,0.,-.28),Vector3(.37,0.,.28),Vector3(-.37,2.55,-.28),Vector3(.37,2.55,.28)]:
 						var projected:Vector2=b.room.camera.unproject_position(base+corner)*b.size/Vector2(b.scene_view.size)
 						assert(clip.has_point(projected),"Modern character clipped "+str(sz)+" lane "+str(lane)+" base "+str(base)+" projected "+str(projected))
 		assert(modern.pour_button.position.x>modern.footer.size.x*.5)

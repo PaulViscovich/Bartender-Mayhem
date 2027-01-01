@@ -14,6 +14,8 @@ const BUILD_DEPTH:float=1.40
 const GUEST_OFFSET:float=.87
 const BARTENDER_OFFSET:float=.87
 const AISLE_CLEARANCE:float=.82
+const ACTOR_SCALE:float=1.10
+const DECOR_GAP:float=1.20
 var rails:Array[Node3D]=[]
 var taps:Array[Node3D]=[]
 var entries:Array[Node3D]=[]
@@ -36,6 +38,8 @@ var scene_initialized:bool=false
 var floor_surface:ShaderMaterial
 var side_wall:Node3D
 var roof_decor:Node3D
+var backbar:ModernVenueDressing
+var side_lounges:Array[ModernVenueDressing]=[]
 
 func lane_z(lane:int)->float:return (float(lane)-1.5)*LANE_GAP
 func rail_x(x:float)->float:return bar_width*(.5-x)
@@ -94,7 +98,7 @@ func set_venue(index:int):
 	# Original photographic architecture on a true rear wall; modeled
 	# plinth, wall frame, shelf lights, entrances and four independent bars.
 	texture_wall(index)
-	venue_wall.position=Vector3(0,1.62,-7.02)
+	venue_wall.position=Vector3(0,1.71,-7.15)
 	venue_wall.mesh.size=Vector2(15.,3.22)
 	venue_wall.material_override.set_shader_parameter("cover_scale",Vector2(1.,1.))
 	venue_wall.material_override.set_shader_parameter("cover_offset",Vector2.ZERO)
@@ -111,6 +115,13 @@ func set_venue(index:int):
 	for side in [-1,1]:
 		mesh_box(side_wall,Vector3(side*7.43,.19,0),Vector3(.15,.38,14.1),trim)
 		mesh_box(side_wall,Vector3(side*7.43,.40,0),Vector3(.15,.04,14.1),brass)
+	# Physically modeled recessed cabinets and furniture, on top of the
+	# existing venue artwork. All props are batched and out of the lanes.
+	backbar=ModernVenueDressing.new();backbar.build_backbar(index,v);architecture.add_child(backbar)
+	side_lounges.clear()
+	for side in [-1,1]:
+		var wing:=ModernVenueDressing.new();wing.build_wing(index,v,side)
+		architecture.add_child(wing);side_lounges.append(wing)
 	for lane in range(RetroRushState.LANES):
 		var z:float=lane_z(lane)
 		var island:=Node3D.new();island.name="ServingIsland%d"%(lane+1);island.position.z=z;island.scale.z=COUNTER_DEPTH/BUILD_DEPTH;architecture.add_child(island);rails.append(island)
@@ -150,7 +161,7 @@ func set_venue(index:int):
 		mark.position=Vector3(-.15,.54,COUNTER_DEPTH*.5+.045);mark.rotation_degrees.x=-18.;tap.add_child(mark)
 	# Bartender uses the same original volumetric rig and distinct vest
 	# costume (Oktoberfest variant), plus an illuminated service marker.
-	bartender=Node3D.new();bartender.name="Bartender";customers.add_child(bartender)
+	bartender=Node3D.new();bartender.name="Bartender";bartender.scale=Vector3.ONE*ACTOR_SCALE;customers.add_child(bartender)
 	var player_shadow:=MeshInstance3D.new();var plane:=PlaneMesh.new();plane.size=Vector2(1.03,.85)
 	player_shadow.mesh=plane;player_shadow.material_override=shadow_mat;player_shadow.position.y=.035;bartender.add_child(player_shadow)
 	bartender_rig=PatronRig.new();bartender_rig.name="BartenderRig"
@@ -170,15 +181,16 @@ func frame_camera(s:Vector2):
 	var aspect:float=s.x/s.y
 	# Preserve the four equal, parallel islands across tall and wide
 	# displays. The orthographic angle keeps the far lanes readable.
-	var pitch:float=deg_to_rad(49. if aspect<1. else 46.)
+	var pitch:float=deg_to_rad(43. if aspect<1. else 38.)
 	camera_yaw=deg_to_rad(-7. if aspect<1. else -clampf(22./aspect,5.5,11.))
-	camera.size=12.9 if aspect<1. else 13.6+maxf(0.,aspect-2.)*.50
-	var target:=Vector3(.12,.77,-.56 if aspect<1. else -.12)
+	var previous_camera_size:float=12.9 if aspect<1. else 13.6+maxf(0.,aspect-2.)*.50
+	camera.size=previous_camera_size*(.93 if aspect<1. else .82)
+	var target:=Vector3(.12,.91,-.50 if aspect<1. else -.10)
 	camera.position=target+Vector3(sin(camera_yaw)*cos(pitch),sin(pitch),cos(camera_yaw)*cos(pitch))*36.
 	camera.look_at(target)
 	var span:float=camera.size*aspect
 	# Leave space for the entrance and bartender even at narrow widths.
-	var available_width:float=span*.87-(1.60 if aspect<1. else 2.35)-absf(sin(camera_yaw))*9.
+	var available_width:float=previous_camera_size*aspect*.87-(1.60 if aspect<1. else 2.35)-absf(sin(camera_yaw))*9.
 	# Cap physical countertop length rather than stretching it indefinitely
 	# to the viewport. Keep adequate room for tap, guest and glass on portrait.
 	bar_width=clampf(available_width*RAIL_LENGTH_SCALE,MIN_RAIL_LENGTH,MAX_RAIL_LENGTH)
@@ -189,6 +201,13 @@ func frame_camera(s:Vector2):
 		entries[lane].position.x=-bar_width*.5-.16
 	if is_instance_valid(floor_group):floor_group.scale.x=maxf(1.0,span/13.7)
 	if is_instance_valid(side_wall):side_wall.scale.x=maxf(1.,span/15.)
+	# Only show the lounge columns if the physical furniture can fit
+	# outside the far-end customer exit and the right-hand service aisle.
+	for i in range(side_lounges.size()):
+		var wing:ModernVenueDressing=side_lounges[i]
+		var center:float=service_aisle_x()+DECOR_GAP+wing.WING_HALF_WIDTH
+		wing.position.x=center*(-1. if i==0 else 1.)
+		wing.visible=span*.5>center+wing.WING_HALF_WIDTH+.70
 	if is_instance_valid(venue_wall):
 		venue_wall.mesh.size=Vector2(maxf(10.,span*1.12),3.22)
 		var wide:float=maxf(1.,span/15.)
@@ -233,7 +252,7 @@ func update_pool(pool:Array[Node3D],data:Array[Dictionary],kind:int):
 			pool.append(tip)
 		else:
 			var glass_node:=new_cup(customers,kind==1)
-			glass_node.scale=Vector3.ONE*1.22;pool.append(glass_node)
+			glass_node.scale=Vector3.ONE*1.38;pool.append(glass_node)
 	for i in range(pool.size()):
 		var obj:Node3D=pool[i]
 		obj.visible=i<data.size()
@@ -248,7 +267,7 @@ func update_guests(game_state:RetroRushState,dt:float):
 		var fresh:bool=not actors.has(id)
 		if fresh:actors[id]=make_patron({"id":id,"patron":g.kind})
 		var person:Node3D=actors[id]
-		person.scale=Vector3.ONE*.96
+		person.scale=Vector3.ONE*ACTOR_SCALE
 		var target:Vector3=guest_point(g.lane,g.x)
 		var travel:Vector3=Vector3.ZERO if fresh or dt<=0. else target-person.position
 		person.position=target
