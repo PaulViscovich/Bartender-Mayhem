@@ -80,7 +80,7 @@ func refresh():
 	diff_desc.text=str(percent)+"% rush speed • adjusts crowds and returns"
 	less.disabled=level==0;more.disabled=level==RetroRushState.DIFFICULTIES.size()-1
 	set_choice(hold,fill_required);set_choice(instant,not fill_required)
-	fill_desc.text="Hold until full, then release." if fill_required else "One press sends a full drink."
+	fill_desc.text="Hold until full, then release." if fill_required else ("One tap returns to the tap and serves." if level<=1 else "One tap at the tap sends a drink.")
 func place(c:Control,r:Rect2):
 	c.position=r.position;c.size=r.size
 func font_fit(c:Control,nominal:float,width:float):

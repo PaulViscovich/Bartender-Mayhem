@@ -138,10 +138,19 @@ func set_walk(direction:int):
 	if state not in ["playing","bonus"]:return
 	walk_dir=clampi(direction,-1,1)
 	if walk_dir!=0:pouring=false;fill=0.
+func instant_tap_assist()->bool:
+	return not fill_required and difficulty<=1
 func begin_pour()->bool:
-	if state!="playing" or cooldown>0 or pouring:return false
+	if state!="playing" or pouring:return false
+	if cooldown>0:
+		say("READY IN A MOMENT",.25);return false
 	if player_pos>.025 or walk_dir!=0:
-		say("RETURN TO THE TAP");return false
+		if instant_tap_assist():
+			# Relaxed/Easy no-fill is one deliberate tap even after an
+			# early catch. Stop walking and serve from the actual tap.
+			cancel_controls();player_pos=0.;prev_player_pos=0.
+		else:
+			say("RETURN TO THE TAP");return false
 	if not fill_required:return launch_full_drink()
 	pouring=true;fill=0.;return false
 func release_pour()->bool:

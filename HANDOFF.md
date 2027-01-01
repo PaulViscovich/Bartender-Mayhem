@@ -1,4 +1,9 @@
 # Development handoff
+## 2027-01-01 — v0.4.10 OG Instant Serve
+- Instant Serve uses the normal press action (single deliberate tap) and explicitly enables touch-to-mouse input. Relaxed/Easy Instant Serve returns the bartender to the tap if walking/away; Hold to Fill and stricter difficulties retain the original tap requirement.
+- Tests now route real synthetic touch/mouse events through the viewport and verify Easy/no-fill one-shot behavior, scoring a customer, auto-return from walking, and hold/release.
+- Continue on integration/google-patrons. Device test remains required before merging into main.
+
 ## 2027-01-01 — v0.4.9 portrait title fit
 - Fixed the title image on tall mobile screens in the integration/google-patrons PR branch. Portrait uses a dedicated proportional hero frame; crops only the empty left side while preserving the subject and full height. Landscape framing and all gameplay/audio remain unchanged.
 - Added portrait safe area, artwork boundary, focal crop and orientation regression assertions. CI builds Android, Web and menu previews.

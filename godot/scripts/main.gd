@@ -1145,6 +1145,19 @@ func run_smoke_test():
 	await get_tree().create_timer(.3).timeout
 	get_tree().quit()
 
+func retro_pointer(button:Button,down:bool,touch:bool):
+	# Exercise viewport GUI routing, not just direct signal emission.
+	var pos:Vector2=button.get_global_rect().get_center()
+	if touch:
+		var event:=InputEventScreenTouch.new()
+		event.position=pos;event.index=0;event.pressed=down
+		get_viewport().push_input(event,true)
+	else:
+		var event:=InputEventMouseButton.new()
+		event.position=pos;event.global_position=pos;event.button_index=MOUSE_BUTTON_LEFT;event.pressed=down
+		event.button_mask=MOUSE_BUTTON_MASK_LEFT if down else 0
+		get_viewport().push_input(event,true)
+
 func test_retro():
 	show_menu()
 	menu_actions[3].pressed.emit()
@@ -1157,25 +1170,44 @@ func test_retro():
 		var bounds:=Rect2(Vector2.ZERO,retro_options.card.size)
 		for node in retro_options.card.get_children():
 			assert(bounds.grow(.1).encloses(node.get_rect()),"OG option out of card: "+str(sz)+" "+str(node.get_rect())+" "+str(bounds))
-	retro_options.set_level(0);retro_options.instant.pressed.emit()
-	assert(og_difficulty==0 and not og_fill_required)
+	layout()
+	retro_options.set_level(1)
+	retro_pointer(retro_options.instant,true,true)
+	retro_pointer(retro_options.instant,false,true)
+	assert(og_difficulty==1 and not og_fill_required)
 	var config:=make_settings_config()
 	var saved_config:=ConfigFile.new()
 	assert(saved_config.parse(config.encode_to_text())==OK)
 	og_difficulty=4;og_fill_required=true
 	read_og_settings(saved_config)
-	assert(og_difficulty==0 and not og_fill_required,"OG preferences round trip")
-	retro_options.play.pressed.emit()
+	assert(og_difficulty==1 and not og_fill_required,"OG preferences round trip")
+	retro_pointer(retro_options.play,true,false)
+	retro_pointer(retro_options.play,false,false)
 	assert(retro.active and retro.visible and shift.state=="retro" and not retro_options.visible)
-	assert(not retro.game.fill_required and retro.game.difficulty==0)
+	assert(not retro.game.fill_required and retro.game.difficulty==1)
 	var instant_state:RetroRushState=retro.game
 	var slow_speed:float=instant_state.stage_speed()
 	var slow_return:float=instant_state.return_speed()
 	var slow_interval:float=instant_state.stage_interval()
-	retro.pour_button.button_down.emit()
-	assert(instant_state.cups.size()==1 and not instant_state.pouring,"Instant press launches")
-	retro.pour_button.button_up.emit()
-	assert(instant_state.cups.size()==1,"Release must not launch twice")
+	retro_pointer(retro.pour_button,true,true)
+	assert(instant_state.cups.size()==1 and not instant_state.pouring,"Easy Instant Serve: real touch launches one")
+	retro_pointer(retro.pour_button,false,true)
+	assert(instant_state.cups.size()==1,"Touch release must not launch twice")
+	for i in range(15):instant_state.tick(.1)
+	assert(instant_state.served==1 and instant_state.score>0,"Easy Instant Serve: drink reached a customer")
+	# Walk away and simulate a stuck walk input. A single real pointer
+	# press in Easy/no-fill mode must return to the tap and serve once.
+	instant_state.set_walk(1);instant_state.tick(.15)
+	assert(instant_state.player_pos>.025 and instant_state.walk_dir==1)
+	retro_pointer(retro.pour_button,true,false)
+	assert(instant_state.cups.size()==1 and instant_state.player_pos==0. and instant_state.walk_dir==0,"Easy Instant Serve: return and launch")
+	retro_pointer(retro.pour_button,false,false)
+	assert(instant_state.cups.size()==1,"Mouse release must not launch twice")
+	# Verify the launched cup actually reaches a waiting guest.
+	instant_state.spawn_guest(instant_state.selected,.40)
+	for i in range(12):instant_state.tick(.1)
+	assert(instant_state.served>=2 and instant_state.score>0,"Easy Instant Serve: second drink reached a customer")
+	print("PASS: Easy/no-fill real touch, mouse, single launch, automatic tap return and customer service.")
 	pause_retro();show_og_options()
 	assert(retro_options.visible and retro.suspended and og_options_in_run)
 	retro_options.set_level(4)
@@ -1219,15 +1251,15 @@ func test_retro():
 	retro.select(0)
 	retro.up_button.pressed.emit();assert(r.selected==3)
 	retro.down_button.pressed.emit();assert(r.selected==0)
-	# Partial pour cannot launch.
-	retro.pour_button.button_down.emit()
+	# Partial pour cannot launch, using actual viewport touch events.
+	retro_pointer(retro.pour_button,true,true)
 	r.tick(.1)
-	retro.pour_button.button_up.emit();assert(r.cups.is_empty())
+	retro_pointer(retro.pour_button,false,true);assert(r.cups.is_empty())
 	# Actual hold and release, pushback, drinking, empty return.
-	retro.pour_button.button_down.emit()
+	retro_pointer(retro.pour_button,true,true)
 	for i in range(4):r.tick(.11)
 	assert(r.fill>=.999)
-	retro.pour_button.button_up.emit();assert(r.cups.size()==1)
+	retro_pointer(retro.pour_button,false,true);assert(r.cups.size()==1)
 	for i in range(7):r.tick(.12)
 	assert(r.served==1 and r.score>0 and r.cups.is_empty() and r.guests.size()==1)
 	assert(r.guests[0].x>.30 and r.guests[0].phase=="drink")

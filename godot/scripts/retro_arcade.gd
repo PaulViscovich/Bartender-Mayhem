@@ -68,8 +68,11 @@ func _ready():
 	right_button=new_button("TAP  ▶",func():pass);footer.add_child(right_button)
 	left_button.button_down.connect(func():walk(1));left_button.button_up.connect(func():stop_walk(1))
 	right_button.button_down.connect(func():walk(-1));right_button.button_up.connect(func():stop_walk(-1))
-	pour_button=new_button("HOLD TO POUR",func():pass,true);footer.add_child(pour_button)
-	pour_button.button_down.connect(pour_start);pour_button.button_up.connect(pour_release)
+	pour_button=new_button("HOLD TO POUR",instant_serve_pressed,true);footer.add_child(pour_button)
+	# Instant Serve uses the normal BaseButton press action just like the
+	# other mobile controls. Hold-to-fill exclusively uses down/up.
+	pour_button.button_down.connect(hold_pour_start)
+	pour_button.button_up.connect(hold_pour_release)
 	hide()
 func at(c:Control,r:Rect2):
 	c.position=r.position;c.size=r.size
@@ -138,6 +141,12 @@ func walk(direction:int):
 	game.set_walk(direction)
 func stop_walk(direction:int):
 	if game.walk_dir==direction:game.set_walk(0)
+func instant_serve_pressed():
+	if not game.fill_required:pour_start()
+func hold_pour_start():
+	if game.fill_required:pour_start()
+func hold_pour_release():
+	if game.fill_required:pour_release()
 func pour_start():
 	if suspended or not active:return
 	game.begin_pour();consume_events();refresh()
@@ -163,7 +172,8 @@ func consume_events():
 func refresh():
 	score_label.text="SCORE  %06d"%game.score
 	life_label.text="LIVES  "+str(game.lives())
-	pour_button.text=("RELEASE TO SERVE" if game.pouring and game.fill>=.999 else ("FILLING  %d%%"%int(game.fill*100) if game.pouring else "HOLD TO POUR")) if game.fill_required else "SERVE DRINK"
+	pour_button.action_mode=BaseButton.ACTION_MODE_BUTTON_RELEASE if game.fill_required else BaseButton.ACTION_MODE_BUTTON_PRESS
+	pour_button.text=("RELEASE TO SERVE" if game.pouring and game.fill>=.999 else ("FILLING  %d%%"%int(game.fill*100) if game.pouring else "HOLD TO POUR")) if game.fill_required else "TAP TO SERVE"
 	wave_label.text="BONUS" if game.state in ["bonus","bonus_clear"] else "STAGE  "+str(game.wave)
 	best_label.text="BEST  %06d"%maxi(high_score,game.score)
 	board.queue_redraw()
