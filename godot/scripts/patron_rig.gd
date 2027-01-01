@@ -47,6 +47,22 @@ const BONE_NAMES := [
 const BONE_PARENTS := [-1, 0, 1, 1, 3, 1, 5, 0, 7, 0, 9]
 
 static var rig_cache: Dictionary = {}
+static var baked_loads: int = 0
+static var runtime_builds: int = 0
+const BAKED_DIR = "res://assets/baked_rigs/"
+# Version the baked representation alongside the existing cache key. The bake
+# script regenerates all resources with the same algorithm on every export.
+static func baked_path(theme:int, variant:int, height:float)->String:
+	return BAKED_DIR+"v5_%d_%d_%d.res"%[theme,variant,roundi(height*100.)]
+
+static func standard_height(variant:int)->float:
+	return 2.46 if variant==0 else 2.35
+
+static func warm_variant(theme:int,variant:int)->Texture2D:
+	var art:Texture2D=load("res://assets/realistic/patron_%d_%d.webp"%[theme,variant])
+	_get_or_build_rig(art,standard_height(variant),theme,variant)
+	return art
+
 
 var texture: Texture2D
 var figure_size: Vector2 = Vector2(0.8, 2.4)
@@ -127,6 +143,22 @@ static func _get_or_build_rig(art: Texture2D, height: float, theme: int, variant
 	if rig_cache.has(key):
 		return rig_cache[key]
 
+	var path:=baked_path(theme,variant,height)
+	if ResourceLoader.exists(path):
+		var baked:=ResourceLoader.load(path)
+		if baked!=null and baked.has_meta("rig"):
+			var entry:Dictionary=baked.get_meta("rig")
+			if entry.has("mesh") and entry.has("skin") and entry.has("bone_local"):
+				rig_cache[key]=entry
+				baked_loads+=1
+				return entry
+	return _build_rig(art,height,theme,variant)
+
+# Native offline bake path and development-only fallback. Never re-sculpt a
+# production character if the corresponding exported resource is available.
+static func _build_rig(art:Texture2D,height:float,theme:int,variant:int)->Dictionary:
+	var key: String = "v5_skinned_%d:%d:%.2f" % [theme, variant, height]
+	runtime_builds+=1
 	var j: Vector4 = JOINTS[theme * 2 + variant]
 	var fig_h: float = height
 	var fig_w: float = height * float(art.get_width()) / maxf(1.0, float(art.get_height()))

@@ -63,9 +63,23 @@ jobs:
       - name: Import artwork and test the actual Godot scene
         run: |
           godot --headless --path godot --editor --import --quit
+          godot --headless --path godot --script res://scripts/bake_patron_rigs.gd
+          test "$(find godot/assets/baked_rigs -name '*.res' | wc -l)" -eq 17
+          godot --headless --path godot --editor --import --quit
           set -o pipefail
+          timeout 70 godot --headless --path godot -- --preparation-test --require-baked-rigs --safe-preview 2>&1 | tee /tmp/bartender-prep.log
+          ! grep -q "SCRIPT ERROR" /tmp/bartender-prep.log
+          grep -q "PASS: baked rigs, loading feedback" /tmp/bartender-prep.log
           timeout 110 godot --headless --path godot -- --smoke-test --safe-preview 2>&1 | tee /tmp/bartender-smoke.log
           ! grep -q "SCRIPT ERROR" /tmp/bartender-smoke.log
+      - name: Exercise real loading and staged transitions with the GL renderer
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          export LIBGL_ALWAYS_SOFTWARE=1
+          xvfb-run -a -s "-screen 0 1600x1600x24" timeout 75s godot --path godot --resolution 1280x720 -- --preparation-test --require-baked-rigs --safe-preview 2>&1 | tee /tmp/prep-render.log
+          ! grep -E "SCRIPT ERROR|Shader compilation failed|SHADER ERROR" /tmp/prep-render.log
+          grep -q "PASS: baked rigs, loading feedback" /tmp/prep-render.log
       - name: Render actual Godot gameplay and intro at phone orientations
         continue-on-error: true
         run: |
@@ -97,20 +111,20 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Bartender-Mayhem-v0.5.6-previews
+          name: Bartender-Mayhem-v0.5.7-previews
           path: previews/*.png
           if-no-files-found: warn
       - name: Export native Android APK
         run: |
           mkdir -p "$PWD/godot/build"
-          godot --headless --path godot --export-debug Android "$PWD/godot/build/Bartender-Mayhem-v0.5.6.apk"
-          test -s godot/build/Bartender-Mayhem-v0.5.6.apk
-          unzip -t godot/build/Bartender-Mayhem-v0.5.6.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose godot/build/Bartender-Mayhem-v0.5.6.apk
+          godot --headless --path godot --export-debug Android "$PWD/godot/build/Bartender-Mayhem-v0.5.7.apk"
+          test -s godot/build/Bartender-Mayhem-v0.5.7.apk
+          unzip -t godot/build/Bartender-Mayhem-v0.5.7.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose godot/build/Bartender-Mayhem-v0.5.7.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Bartender-Mayhem-v0.5.6-APK
-          path: godot/build/Bartender-Mayhem-v0.5.6.apk
+          name: Bartender-Mayhem-v0.5.7-APK
+          path: godot/build/Bartender-Mayhem-v0.5.7.apk
           if-no-files-found: error
       - name: Export browser edition with the single-threaded WebGL renderer
         run: |
@@ -118,10 +132,11 @@ jobs:
           godot --headless --path godot --export-release Web "$PWD/godot/build/web/index.html"
           test -s godot/build/web/index.html
           test -s godot/build/web/index.wasm
+          python3 -c 'from pathlib import Path; p=Path("godot/build/web/index.pck").read_bytes(); assert all(f"assets/baked_rigs/v5_{i}_{v}_{246 if v==0 else 235}.res".encode() in p for i in range(8) for v in range(2)); assert b"assets/baked_rigs/v5_7_0_217.res" in p'
           node scripts/prepare-web.js godot/build/web
           ls -lh godot/build/web
       - uses: actions/upload-artifact@v4
         with:
-          name: Bartender-Mayhem-v0.5.6-Web
+          name: Bartender-Mayhem-v0.5.7-Web
           path: godot/build/web/
           if-no-files-found: error

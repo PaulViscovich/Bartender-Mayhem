@@ -1,4 +1,4 @@
-# Last Call: Bartender Mayhem · v0.5.6
+# Last Call: Bartender Mayhem · v0.5.7
 PAVSoftworks original fast-paced cocktail-service arcade game for Android and web, built in Godot 4.8.
 
 ## Eight venues, each with a distinct original soundtrack
@@ -27,9 +27,14 @@ Use arrows/WASD or the direction pad; 1–4 switch counters and Space/Enter serv
 
 This is the canonical game repository for Android and web. The Google AI Studio React/Three.js experiment in `PaulViscovich/Last-Call` is a reference prototype, not a second production codebase. See [AGENTS.md](AGENTS.md) before editing and [HANDOFF.md](HANDOFF.md) for the current status. Keep both platform builds based on the same Godot source.
 
+## Startup and venue preparation
+Release builds bake the 16 customer meshes and the bartender mesh/skin during CI, using exactly the original geometry and skeletal weights. The exported game loads these small native resources rather than running the distance-field sculptor on a phone/browser. The menu prepares the opening venue, props, shaders and audio in short frame-separated steps; an early click displays actual loading progress until the game is ready. Other venues' textures, meshes and audio are prepared a little at a time during play, and the next room is modeled/rendered in an isolated small viewport during the normal level-clear break. The live room changes without rebuilding when preparation is complete, with a normal construction fallback otherwise. Scores, controls, difficulty, render quality and original audio remain unchanged. Only one extra scene may be staged at a time. Physical device and mobile browser timing remain to be validated.
+
 ## Build and play
 - Open `godot/project.godot` in Godot 4.8 or run `godot --path godot`.
-- Import and test: `godot --headless --path godot --editor --import --quit`, then `godot --headless --path godot -- --smoke-test --safe-preview`.
+- Import: `godot --headless --path godot --editor --import --quit`.
+- Bake release rig resources: `godot --headless --path godot --script res://scripts/bake_patron_rigs.gd`, then import again before export. Generated resources are intentionally ignored in Git.
+- Test: `godot --headless --path godot -- --smoke-test --safe-preview` and `godot --headless --path godot -- --preparation-test --require-baked-rigs --safe-preview`.
 - GitHub Actions exports native ARM64 and x86-64 Android APK and WebGL editions, with rendered preview artifacts.
 - Debug APKs are intended for testing. If Android reports a signature conflict, uninstall the previous debug APK first.
 - Serve the exported browser folder via HTTPS. The compressed engine binary is expanded in the browser.

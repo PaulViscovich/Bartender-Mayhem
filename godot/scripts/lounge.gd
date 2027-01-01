@@ -28,6 +28,7 @@ var theme_index:int=-1
 var clock:float=0.0
 var accent:Color=Color("#5af2d2")
 var quality:bool=true
+var initial_venue:int=0
 var shadow_mat:ShaderMaterial
 
 func _ready():
@@ -61,7 +62,7 @@ func _ready():
 	shadow_mat.shader=preload("res://scripts/contact_shadow.gdshader")
 	customers=Node3D.new()
 	add_child(customers)
-	set_venue(0)
+	set_venue(initial_venue)
 	frame_camera(Vector2(1280,500))
 
 func material(c:Color,rough:float=0.6,metal:float=0.0)->StandardMaterial3D:
@@ -313,7 +314,7 @@ func make_patron(c:Dictionary)->Node3D:
 	var key:=str(theme_index)+":"+str(variant)
 	if not patron_art.has(key):patron_art[key]=load("res://assets/realistic/patron_%d_%d.webp"%[theme_index,variant])
 	var figure:=PatronRig.new();figure.name="RenderedPatron"
-	var height:float=2.46 if variant==0 else 2.35
+	var height:float=PatronRig.standard_height(variant)
 	figure.position.y=.04
 	figure.setup(patron_art[key],height,theme_index,variant,int(c.id))
 	figure.set_shadow_casting(quality)

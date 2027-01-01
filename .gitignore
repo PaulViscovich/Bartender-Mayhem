@@ -5,3 +5,5 @@ android/local.properties
 godot/.godot/
 godot/build/
 godot/*.tmp
+
+godot/assets/baked_rigs/

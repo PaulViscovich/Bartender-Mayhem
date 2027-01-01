@@ -222,6 +222,36 @@ func frame_camera(s:Vector2):
 	if is_instance_valid(venue_decor):venue_decor.scale.x=maxf(.7,span/13.4)
 	if is_instance_valid(roof_decor):roof_decor.scale.x=maxf(.7,span/13.4)
 
+# Draw real production shaders, both patron variants, and the three
+# actionable props in a disposable preparation state. Never advance the run.
+func warm_render_sample():
+	reset_visual_actors()
+	var sample:=ModernLaneState.new()
+	sample.configure_run("practice",theme_index,false)
+	sample.reset()
+	sample.guests.clear()
+	sample.guests.append({"id":900000,"kind":0,"lane":0,"x":.60,"phase":"walk"})
+	sample.guests.append({"id":900001,"kind":0,"lane":2,"x":.47,"phase":"walk"})
+	sample.cups.append({"lane":1,"x":.55})
+	sample.returns.append({"lane":2,"x":.32,"tip":false})
+	sample.tips.append({"lane":3,"x":.42,"ttl":5.})
+	sync_lanes(sample,0.)
+
+func reset_visual_actors():
+	# The warm-up guests must never share IDs with real guests. Hide
+	# before deferred deletion to avoid even a single phantom frame.
+	for person in actors.values():
+		if is_instance_valid(person):person.hide()
+	clear_customers()
+	for a in held.values():
+		if is_instance_valid(a):a.hide();a.queue_free()
+	held.clear();guest_times.clear()
+	for pool in [pool_full,pool_empty,pool_tip]:
+		for a in pool:
+			if is_instance_valid(a):a.hide()
+	if is_instance_valid(player_glass):player_glass.hide()
+	player_lane=-1;serve_anim=0.
+
 func clear_lane_actors():
 	clear_customers()
 	for a in held.values():

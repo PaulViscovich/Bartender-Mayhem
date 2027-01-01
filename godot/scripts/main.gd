@@ -96,14 +96,23 @@ var preview_path:String=""
 var preview_mode:bool=false
 var last_back:int=0
 var bg_rect:ColorRect
+# A small, frame-budgeted preparation queue. Asset reads happen one at a
+# time; the second complete 3D world is built/rendered only during downtime.
+var prep_index:int=-1
+var prep_step:int=0
+var prep_delay:float=.35
+var pending_start:Dictionary={}
+var prep_meter:ProgressBar
+
 func _ready():
 	_load_save()
 	bg_rect=ColorRect.new();bg_rect.color=BG;bg_rect.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(bg_rect)
 	world=SubViewportContainer.new();world.stretch=true;world.mouse_filter=Control.MOUSE_FILTER_STOP;world.gui_input.connect(_on_world_input);add_child(world)
 	view=SubViewport.new();view.own_world_3d=true;view.render_target_update_mode=SubViewport.UPDATE_ALWAYS;view.msaa_3d=Viewport.MSAA_2X if high_detail else Viewport.MSAA_DISABLED
 	world.add_child(view)
-	lounge=LoungeScene.new();view.add_child(lounge)
-	lounge.set_quality(high_detail)
+	# The retired order-matcher's 3D room is not used by real menus or
+	# modern/OG play. Instantiate it only when its regression path is used.
+	if "--smoke-test" in OS.get_cmdline_user_args():ensure_legacy_lounge()
 	build_hud()
 	build_menu()
 	build_venue_picker()
@@ -121,6 +130,8 @@ func _ready():
 		if a.begins_with("--preview="):preview_path=a.trim_prefix("--preview=")
 	if "--smoke-test" in args:
 		run_smoke_test();return
+	if "--preparation-test" in args:
+		run_preparation_test();return
 	if preview_path!="":
 		preview_mode=true
 		if "--retro-preview" in args:
@@ -172,6 +183,10 @@ func _ready():
 		var img=get_viewport().get_texture().get_image()
 		img.save_png(preview_path)
 		get_tree().quit()
+func ensure_legacy_lounge():
+	if is_instance_valid(lounge):return
+	lounge=LoungeScene.new();view.add_child(lounge)
+	lounge.set_quality(high_detail)
 func style(color:Color,edge:Color=BORDER,radius:int=10)->StyleBoxFlat:
 	var b=StyleBoxFlat.new()
 	b.bg_color=color;b.border_color=edge;b.set_border_width_all(1);b.set_corner_radius_all(radius);b.set_content_margin_all(8)
@@ -293,12 +308,12 @@ func build_venue_picker():
 func show_venues(mode:String):
 	selected_mode=mode
 	if mode!="practice":
-		start_modern(mode,0);return
+		request_modern(mode,0);return
 	picker_sub.text="PRACTICE  •  Select any venue"
 	menu.hide();overlay.hide();venue_picker.show();layout()
 	play_music("menu")
 func choose_venue(index:int):
-	start_modern(selected_mode,index)
+	request_modern(selected_mode,index)
 func layout_picker(area:Rect2,portrait:bool,u:float):
 	place(venue_picker,0,0,size.x,size.y)
 	var pad:float=maxf(8,18*u)
@@ -341,6 +356,88 @@ func build_modern():
 	modern.cue_requested.connect(play_modern_fx)
 	modern.venue_changed.connect(modern_venue_changed)
 	modern.set_muted(muted)
+	modern.set_quality(high_detail)
+
+func reset_preparation(index:int):
+	var board:ModernLaneBoard=modern.board
+	board.discard_staged()
+	prep_index=index;prep_step=0;prep_delay=0.
+
+func request_modern(mode:String,index:int=0):
+	# Smoke tests exercise synchronous simulation transitions. The real
+	# entry points wait for the visible menu/loading frame and warm scene.
+	if preview_mode:
+		start_modern(mode,index);return
+	if not pending_start.is_empty():return
+	var board:ModernLaneBoard=modern.board
+	var track:String=ShiftState.VENUES[index].track
+	if board.scene_prepared(index) and track_streams.has(track) and track_streams.has("fx_"+track) and track_streams.has("ambience"):
+		start_modern(mode,index);return
+	# End any previous finished run so it cannot score while loading.
+	modern.end_run()
+	pending_start={"mode":mode,"index":index}
+	if prep_index!=index:reset_preparation(index)
+	elif prep_step>=6:prep_step=6
+	# Give the browser/phone time to present the overlay BEFORE work.
+	prep_delay=.08
+	modal_start("loading","OPENING THE BAR",ShiftState.VENUES[index].name+" • Preparing graphics and sound")
+	prep_meter=ProgressBar.new()
+	prep_meter.min_value=0;prep_meter.max_value=8;prep_meter.value=prep_step
+	prep_meter.show_percentage=false;prep_meter.custom_minimum_size.y=12
+	modal_content.add_child(prep_meter)
+	layout_modal()
+
+func prepare_step(index:int,allow_scene:bool):
+	var board:ModernLaneBoard=modern.board
+	if prep_index!=index:reset_preparation(index)
+	if prep_step>=8:return
+	if prep_step>=6 and not allow_scene:return
+	match prep_step:
+		0,1,2:board.preload_art(index,prep_step)
+		3:get_track(ShiftState.VENUES[index].track)
+		4:get_track("fx_"+ShiftState.VENUES[index].track,false)
+		5:get_track("ambience")
+		6:board.begin_scene_warm(index)
+		7:board.finish_scene_warm(index)
+	prep_step+=1
+	if is_instance_valid(prep_meter) and overlay_kind=="loading":prep_meter.value=prep_step
+
+func tick_preparation(delta:float):
+	var board:ModernLaneBoard=modern.board
+	if not pending_start.is_empty():
+		if overlay_kind!="loading":
+			pending_start.clear();reset_preparation(-1);return
+		prep_delay-=delta
+		if prep_delay>0:return
+		var index:int=pending_start.index
+		prepare_step(index,true)
+		# Always leave at least one process/render cycle between steps.
+		prep_delay=0.
+		if prep_step>=8:
+			var mode:String=pending_start.mode
+			pending_start.clear()
+			start_modern(mode,index)
+		return
+	if modern.active and not modern.suspended:
+		var state:ModernLaneState=modern.game
+		if state.mode=="practice" or state.state not in ["playing","between"]:return
+		if state.clock<1.0:return
+		var next:int=posmod(state.venue+1,ShiftState.VENUES.size())
+		if prep_index!=next:reset_preparation(next)
+		prep_delay-=delta
+		if prep_delay>0:return
+		# While playing, only load one asset at a time. The room and
+		# warm draw run in the existing two-second level-clear break.
+		prepare_step(next,state.state=="between")
+		prep_delay=.16 if state.state=="playing" else .04
+	elif shift.state=="menu" and menu.visible and not overlay.visible:
+		if prep_index!=0 or (prep_step>=8 and not board.scene_prepared(0)):
+			reset_preparation(0);prep_delay=.16
+		prep_delay-=delta
+		if prep_delay>0:return
+		prepare_step(0,true)
+		prep_delay=.12
+
 func start_modern(mode:String,index:int=0):
 	if is_instance_valid(retro):retro.end_run()
 	shift.state="modern"
@@ -351,7 +448,9 @@ func start_modern(mode:String,index:int=0):
 	modern.set_muted(muted)
 	modern_venue_changed(index)
 	start_ambience()
-	layout()
+	# Menu layout already sized the hidden modern board. Avoid recomputing
+	# every menu/picker/legacy/OG font metric at the point of the click.
+	if size!=previous_size or safe_insets(size)!=last_safe:layout()
 func modern_venue_changed(index:int):
 	play_music(ShiftState.VENUES[index].track)
 func pause_modern():
@@ -377,7 +476,7 @@ func show_modern_result(_win:bool):
 	saved_best=maxi(saved_best,run.score);save_settings();stop_ambience()
 	var headline:String="SHIFT OVER"
 	modal_start("modern_result",headline,"LEVEL  "+str(run.wave)+"  •  CIRCUIT  "+str(run.loop_index()+1)+"\nSCORE  "+str(run.score)+"\nBEST  "+str(saved_best)+"\nDRINKS  "+str(run.served)+"   •   GLASSES CAUGHT  "+str(run.caught))
-	modal_button("PLAY AGAIN",start_modern.bind(run.mode,run.first_venue),true)
+	modal_button("PLAY AGAIN",request_modern.bind(run.mode,run.first_venue),true)
 	modal_button("MAIN MENU",show_menu);layout_modal()
 func play_modern_fx(key:String):
 	if muted or effects_volume<=0:return
@@ -424,7 +523,8 @@ func back_og_options():
 	if og_options_in_run:retro_pause_panel()
 	else:show_menu()
 func start_retro():
-	if is_instance_valid(modern):modern.end_run()
+	pending_start.clear()
+	if is_instance_valid(modern):modern.end_run();reset_preparation(-1)
 	retro_options.hide()
 	shift.state="retro"
 	world.hide();view.render_target_update_mode=SubViewport.UPDATE_DISABLED
@@ -582,7 +682,7 @@ func layout_hud(area:Rect2,portrait:bool,u:float):
 		place(pause_marks[i],(pausew-2*mark_w-mark_gap)*.5+i*(mark_w+mark_gap),(pauseh-mark_h)*.5,mark_w,mark_h)
 	var wh:float=maxf(1.0,h-hh-fh)
 	place(world,sl,st+hh,w,wh)
-	lounge.frame_camera(Vector2(w,wh))
+	if is_instance_valid(lounge):lounge.frame_camera(Vector2(w,wh))
 	place(footer,sl,st+hh+wh,w,fh)
 	for i in range(3):
 		var b:Button=station_buttons[i]
@@ -812,8 +912,9 @@ func toggle_quality():
 	high_detail=not high_detail
 	view.msaa_3d=Viewport.MSAA_2X if high_detail else Viewport.MSAA_DISABLED
 	world.stretch_shrink=1 if high_detail else 2
-	lounge.set_quality(high_detail)
-	if is_instance_valid(modern):modern.set_quality(high_detail)
+	if is_instance_valid(lounge):lounge.set_quality(high_detail)
+	if is_instance_valid(modern):
+		modern.set_quality(high_detail);reset_preparation(-1)
 	save_settings();show_settings()
 func close_modal():
 	if is_instance_valid(modern) and modern.active and overlay_kind=="settings":modern_pause_panel();return
@@ -835,9 +936,11 @@ func resume_shift():
 	shift.state="playing";overlay.hide();overlay_kind=""
 	if is_instance_valid(ambience_player):ambience_player.stream_paused=false
 func show_menu():
+	pending_start.clear()
 	if is_instance_valid(modern):
 		if modern.active and modern.game.score>saved_best:saved_best=modern.game.score;save_settings()
 		modern.end_run()
+		reset_preparation(-1);prep_delay=.25
 	if is_instance_valid(retro_options):retro_options.hide()
 	if is_instance_valid(retro):
 		if retro.active and retro.game.score>retro_best:
@@ -847,6 +950,7 @@ func show_menu():
 	play_music("menu");stop_ambience()
 	menu_best.text="BEST  "+str(saved_best)+"     /     OG  "+str(retro_best)
 func start_game(mode:String,venue:int=0,carry:bool=false):
+	ensure_legacy_lounge()
 	if is_instance_valid(modern):modern.end_run()
 	if is_instance_valid(retro):retro.end_run()
 	shift.start(mode,venue,carry)
@@ -1010,6 +1114,7 @@ func show_result(win:bool):
 	modal_button("MAIN MENU",show_menu);layout_modal()
 func _process(delta:float):
 	if preview_mode:return
+	tick_preparation(delta)
 	safe_refresh+=delta
 	if safe_refresh>=.6:
 		safe_refresh=0
@@ -1113,7 +1218,7 @@ func make_settings_config()->ConfigFile:
 	cfg.set_value("audio","music",music_volume);cfg.set_value("audio","ambience",ambience_volume);cfg.set_value("audio","muted",muted)
 	return cfg
 func save_settings():
-	if preview_mode:return
+	if preview_mode or "--preparation-test" in OS.get_cmdline_user_args():return
 	make_settings_config().save("user://bartender-mayhem.cfg")
 func setup_sound():
 	var limiter:=AudioEffectLimiter.new()
@@ -1188,6 +1293,87 @@ func play_fx(key:String):
 		var stream:AudioStream=get_track("fx_"+ShiftState.VENUES[shift.venue].track,false)
 		p.stream=stream if stream!=null else make_fx("serve")
 	p.play()
+func run_preparation_test():
+	# Separate from deterministic rule smoke: test the real asynchronous UI
+	# path, actual frame boundaries, audio warm-up, scene staging and swap.
+	var b:ModernLaneBoard=modern.board
+	var r:ModernLaneState=modern.game
+	assert(not is_instance_valid(lounge),"No unused legacy 3D world before menu")
+	var fallback_before:int=PatronRig.runtime_builds
+	if "--require-baked-rigs" in OS.get_cmdline_user_args():
+		assert(fallback_before==0,"Bartender must load baked rig at startup")
+	# Click before menu warm-up can finish: show real loading indicator,
+	# not a frozen menu, and no active shift during preparation.
+	var started:int=Time.get_ticks_msec()
+	menu_actions[0].pressed.emit()
+	assert(overlay_kind=="loading" and prep_meter.visible and not modern.active)
+	assert(r.clock==0. and r.score==0)
+	var deadline:int=started+20000
+	while not modern.active and Time.get_ticks_msec()<deadline:
+		await get_tree().process_frame
+	assert(modern.active and r.venue==0 and r.wave==1 and r.guests.size()==2 and r.strikes==0)
+	assert(not overlay.visible and pending_start.is_empty() and b.room.actors.size()==2)
+	assert(b.room.actors.has(r.guests[0].id) and b.room.actors.has(r.guests[1].id))
+	print("PREP PROFILE: immediate click to active (includes intentional visible loading frames) ",Time.get_ticks_msec()-started," ms")
+	assert(music_key==ShiftState.VENUES[0].track and ambience_player.stream!=null)
+	# The same prepared scene can launch again without waiting.
+	show_menu()
+	var before:int=Time.get_ticks_usec()
+	menu_actions[1].pressed.emit()
+	assert(modern.active and r.mode=="endless" and not overlay.visible)
+	print("PREP PROFILE: warmed menu click synchronous ",(Time.get_ticks_usec()-before)/1000.," ms")
+	# Let the normal scheduler preload the next art/rig/audio while playing.
+	r.clock=1.1
+	deadline=Time.get_ticks_msec()+15000
+	while (prep_index!=1 or prep_step<6) and Time.get_ticks_msec()<deadline:
+		await get_tree().process_frame
+	assert(prep_index==1 and prep_step==6 and not is_instance_valid(b.staged_room))
+	assert(track_streams.has("irish") and music_key=="saloon","Preloading must not change audible music")
+	# Trigger the actual two-second clearance. The next room renders in an
+	# isolated viewport, then the live state adopts it without rebuilding.
+	r.guests.clear();r.cups.clear();r.returns.clear();r.departing.clear();r.tips.clear();r.to_spawn=0
+	r.score=2468;r.strikes=1
+	r.tick(.01)
+	assert(r.state=="between")
+	var cleared_score:int=r.score # normal level-clear bonus has already been awarded
+	deadline=Time.get_ticks_msec()+15000
+	while not b.staged_ready and r.state=="between" and Time.get_ticks_msec()<deadline:
+		await get_tree().process_frame
+	assert(b.staged_ready and is_instance_valid(b.staged_room) and b.staged_room.theme_index==1)
+	var prepared:ModernLaneRoom=b.staged_room
+	assert(b.room.theme_index==0 and r.venue==0 and r.score==cleared_score and r.strikes==1)
+	deadline=Time.get_ticks_msec()+15000
+	while r.venue==0 and Time.get_ticks_msec()<deadline:
+		await get_tree().process_frame
+	assert(r.venue==1 and r.wave==2 and b.room==prepared and not is_instance_valid(b.staged_view))
+	assert(r.score==cleared_score and r.strikes==1 and music_key=="irish")
+	assert(b.room.get_parent()==b.scene_view and b.room.camera.is_current())
+	show_menu()
+	# Cold practice selection, cancellation, then return to Level Rush.
+	# Back from a loading dialog may not start a stale selection later.
+	menu_actions[2].pressed.emit();venue_cards[2].pressed.emit()
+	assert(overlay_kind=="loading" and not pending_start.is_empty())
+	close_modal();await get_tree().process_frame;await get_tree().process_frame
+	assert(pending_start.is_empty() and not modern.active)
+	show_menu()
+	if "--require-baked-rigs" in OS.get_cmdline_user_args():
+		for i in range(8):
+			for v in range(2):
+				assert(ResourceLoader.exists(PatronRig.baked_path(i,v,PatronRig.standard_height(v))))
+				var tex:=PatronRig.warm_variant(i,v)
+				var data:Dictionary=PatronRig._get_or_build_rig(tex,PatronRig.standard_height(v),i,v)
+				assert(data.skin.get_bind_count()==11 and data.mesh.surface_get_array_len(0)>5000 and data.mesh.get_aabb().size.z>.10)
+		assert(PatronRig.baked_loads==17 and PatronRig.runtime_builds==0,"All 17 shipped rigs are baked")
+	assert(PatronRig.runtime_builds==fallback_before or not "--require-baked-rigs" in OS.get_cmdline_user_args())
+	print("PASS: baked rigs, loading feedback, real menu start, warmed restart, next-venue data preload, isolated prepared room swap, unchanged score/lives/audio, loading cancellation.")
+	preview_mode=true
+	music_player.stop();music_player.stream=null
+	ambience_player.stop();ambience_player.stream=null
+	for p in players.values():p.stop();p.stream=null
+	track_streams.clear()
+	await get_tree().create_timer(.3).timeout
+	get_tree().quit()
+
 func run_smoke_test():
 	preview_mode=true
 	test_menu_layouts()

@@ -15,6 +15,8 @@ func start_modern(mode:String,venue:int,best:int,requires_fill:bool,high:bool):
 	last_venue=venue
 	var modern_board:ModernLaneBoard=board
 	modern_board.set_quality(high)
+	modern_board.activate_venue(venue)
+	modern_board.room.reset_visual_actors()
 	start_run(best)
 	modern_board.set_running(true)
 	modern_board.sync_scene(0.)
@@ -23,6 +25,7 @@ func end_run():
 	if is_instance_valid(board):
 		var modern_board:ModernLaneBoard=board
 		modern_board.set_running(false)
+		modern_board.discard_staged()
 func set_quality(value:bool):
 	if is_instance_valid(board):
 		var modern_board:ModernLaneBoard=board

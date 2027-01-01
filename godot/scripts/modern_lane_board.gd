@@ -8,6 +8,17 @@ var notice:Label
 var quality:bool=true
 var running:bool=false
 var lane_badges:Array[Label]=[]
+# One staged scene only, in a small isolated viewport. Keep the live game
+# independent of preparation; the second room exists only during intermission.
+var staged_view:SubViewport
+var staged_room:ModernLaneRoom
+var warmed_room:ModernLaneRoom
+var warmed_index:int=-1
+var staged_ready:bool=false
+var retained_art:Dictionary={}
+var retained_index:int=-1
+var prepared_quality:bool=true
+
 
 func _ready():
 	mouse_filter=Control.MOUSE_FILTER_STOP
@@ -42,11 +53,88 @@ func frame_scene():
 	if not is_instance_valid(room) or size.x<2. or size.y<2.:return
 	room.frame_camera(size)
 	refresh_labels()
+# Hold the texture and baked rig resources until the matching room uses them.
+func preload_art(index:int,part:int):
+	if retained_index!=index:
+		retained_art.clear();retained_index=index
+	if part==0:
+		retained_art["wall"]=load("res://assets/realistic/venue_%d.webp"%index)
+	else:
+		retained_art["patron"+str(part-1)]=PatronRig.warm_variant(index,part-1)
+
+func discard_staged():
+	if is_instance_valid(warmed_room):
+		warmed_room.reset_visual_actors()
+	warmed_room=null
+	if is_instance_valid(staged_view):
+		remove_child(staged_view);staged_view.queue_free()
+	staged_view=null;staged_room=null;staged_ready=false
+	if not running:scene_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+
+func begin_scene_warm(index:int):
+	discard_staged()
+	prepared_quality=quality
+	if not running and room.theme_index==index:
+		warmed_room=room
+		frame_scene()
+	else:
+		staged_view=SubViewport.new()
+		staged_view.own_world_3d=true
+		staged_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+		# A small real render warms the same shaders without full-screen
+		# second-world fill cost. Match the committed quality/MSAA setting.
+		var aspect:float=maxf(.4,size.x/maxf(1.,size.y))
+		staged_view.size=Vector2i(384,roundi(384/aspect)) if aspect>=1. else Vector2i(roundi(384*aspect),384)
+		staged_view.msaa_3d=scene_view.msaa_3d
+		add_child(staged_view)
+		staged_room=ModernLaneRoom.new();staged_room.initial_venue=index
+		staged_view.add_child(staged_room)
+		staged_room.set_quality(quality)
+		staged_room.frame_camera(size)
+		warmed_room=staged_room
+	warmed_room.warm_render_sample()
+	if warmed_room==room:scene_view.render_target_update_mode=SubViewport.UPDATE_ONCE
+	else:staged_view.render_target_update_mode=SubViewport.UPDATE_ONCE
+
+func finish_scene_warm(index:int):
+	if not is_instance_valid(warmed_room) or warmed_room.theme_index!=index:return
+	warmed_room.reset_visual_actors()
+	if warmed_room==room:
+		scene_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+	else:
+		staged_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+		staged_ready=true
+	warmed_index=index;warmed_room=null
+
+func scene_prepared(index:int)->bool:
+	return warmed_index==index and prepared_quality==quality and ((room.theme_index==index and not is_instance_valid(warmed_room)) or (staged_ready and is_instance_valid(staged_room) and staged_room.theme_index==index))
+
+func activate_venue(index:int):
+	if room.theme_index==index:return
+	if staged_ready and is_instance_valid(staged_room) and staged_room.theme_index==index:
+		# Move the already-built room, not the simulation or its state.
+		var old:=room
+		scene_view.remove_child(old);old.queue_free()
+		room=staged_room
+		room.reparent(scene_view,false)
+		room.camera.make_current()
+		staged_room=null
+		remove_child(staged_view);staged_view.queue_free();staged_view=null
+		staged_ready=false
+		room.frame_camera(size)
+		room.set_quality(quality)
+	else:
+		discard_staged()
+		room.set_venue(index)
+
 func set_running(value:bool):
 	running=value
 	scene_view.render_target_update_mode=SubViewport.UPDATE_ALWAYS if running else SubViewport.UPDATE_DISABLED
 	if value:frame_scene()
 func set_quality(value:bool):
+	if quality!=value:
+		warmed_index=-1
+		discard_staged()
 	quality=value
 	container.stretch_shrink=1 if value else 2
 	scene_view.msaa_3d=Viewport.MSAA_2X if value else Viewport.MSAA_DISABLED
@@ -85,5 +173,7 @@ func refresh_labels():
 		l.position=Vector2(clampf(p.x-36.*scale_factor,0.,size.x-25.*scale_factor),clampf(p.y-11.*scale_factor,0.,size.y-27.*scale_factor))
 		l.size=Vector2(25.,25.)*scale_factor
 func sync_scene(dt:float):
-	room.sync_lanes(game,dt)
+	var state:ModernLaneState=game
+	activate_venue(state.venue)
+	room.sync_lanes(state,dt)
 	refresh_labels()
