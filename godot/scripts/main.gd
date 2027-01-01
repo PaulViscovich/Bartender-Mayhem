@@ -15,6 +15,8 @@ var lounge:LoungeScene
 var game_hud:Control
 var menu:Control
 var retro:RetroArcade
+var modern:ModernLaneArcade
+var modern_fill_required:bool=false
 var retro_best:int=0
 var retro_options:RetroOptionsScreen
 var og_difficulty:int=2
@@ -105,6 +107,7 @@ func _ready():
 	build_hud()
 	build_menu()
 	build_venue_picker()
+	build_modern()
 	build_retro()
 	build_retro_options()
 	build_overlay()
@@ -136,24 +139,21 @@ func _ready():
 			var venue:int=0
 			for a in args:
 				if a.begins_with("--venue="):venue=clampi(int(a.trim_prefix("--venue=")),0,ShiftState.VENUES.size()-1)
-			start_game("career",venue)
-			var motion_preview:bool="--patron-walk-preview" in args or "--patron-sip-preview" in args or "--patron-reaction-preview" in args
-			if motion_preview:
-				var ticks:int=9 if "--patron-walk-preview" in args else 23
-				for i in range(ticks):
-					shift.tick(.1);lounge.sync(shift,.1)
-				if "--patron-sip-preview" in args or "--patron-reaction-preview" in args:
-					shift.select(1)
-					var requested:int=shift.queues[1][0].drink
-					shift.serve(requested if "--patron-sip-preview" in args else (requested+1)%4)
-					process_events()
-					for i in range(15 if "--patron-sip-preview" in args else 7):
-						shift.tick(.05);lounge.sync(shift,.05)
+			start_modern("career",venue)
+			var mstate:ModernLaneState=modern.game
+			var mboard:ModernLaneBoard=modern.board
+			modern.simulate=true
+			for i in range(11):
+				mstate.tick(.12);mboard.sync_scene(.12)
+			if "--patron-sip-preview" in args:
+				mstate.guests[1].x=.44;mstate.guests[1].phase="drink";mstate.guests[1].drink_left=.42
+			elif "--patron-reaction-preview" in args:
+				mstate.guests[1].x=.35;mstate.guests[1].target=.78;mstate.guests[1].phase="push"
 			else:
-				for i in range(14):shift.tick(.2)
-				lounge.sync(shift,0.0)
-			refresh()
-			toast.hide()
+				mstate.cups.append({"lane":1,"x":.36})
+				mstate.returns.append({"lane":2,"x":.58,"tip":false})
+			for i in range(6):mboard.sync_scene(.08)
+			modern.refresh()
 			preview_mode=true
 		await get_tree().process_frame
 		await get_tree().process_frame
@@ -249,7 +249,7 @@ func build_menu():
 	menu_brand=text_label("PAVSOFTWORKS  /  ARCADE",18,CYAN);menu.add_child(menu_brand)
 	menu_title=text_label("LAST CALL!",86,INK);menu_title.add_theme_color_override("font_shadow_color",Color("#000000b0"));menu_title.add_theme_constant_override("shadow_offset_y",5);menu.add_child(menu_title)
 	menu_sub=text_label("BARTENDER MAYHEM",29,CYAN);menu.add_child(menu_sub)
-	menu_pitch=text_label("Three stations. One bartender.\nZero room for mistakes.",20,INK);menu.add_child(menu_pitch)
+	menu_pitch=text_label("Four counters. One bartender.\nZero room for mistakes.",20,INK);menu.add_child(menu_pitch)
 	menu_actions.append(button("CAREER SHIFT",show_venues.bind("career"),true))
 	menu_actions.append(button("ENDLESS RUSH",show_venues.bind("endless")))
 	menu_actions.append(button("PRACTICE",show_venues.bind("practice")))
@@ -285,7 +285,7 @@ func show_venues(mode:String):
 	menu.hide();overlay.hide();venue_picker.show();layout()
 	play_music("menu")
 func choose_venue(index:int):
-	start_game(selected_mode,index,false)
+	start_modern(selected_mode,index)
 func layout_picker(area:Rect2,portrait:bool,u:float):
 	place(venue_picker,0,0,size.x,size.y)
 	var pad:float=maxf(8,18*u)
@@ -319,6 +319,63 @@ func layout_picker(area:Rect2,portrait:bool,u:float):
 		place(nam,inset,top,cw-2*inset,nh);place(music,inset,top+nh,cw-2*inset,mh)
 		desc.visible=spare-nh-mh>=desc.get_combined_minimum_size().y
 		if desc.visible:place(desc,inset,top+nh+mh,cw-2*inset,spare-nh-mh)
+func build_modern():
+	modern=ModernLaneArcade.new();add_child(modern)
+	modern.pause_requested.connect(pause_modern)
+	modern.mute_requested.connect(toggle_mute)
+	modern.game_ended.connect(func(_points:int):show_modern_result(false))
+	modern.campaign_complete.connect(func(_points:int):show_modern_result(true))
+	modern.cue_requested.connect(play_modern_fx)
+	modern.venue_changed.connect(modern_venue_changed)
+	modern.set_muted(muted)
+func start_modern(mode:String,index:int=0):
+	if is_instance_valid(retro):retro.end_run()
+	shift.state="modern"
+	world.hide();view.render_target_update_mode=SubViewport.UPDATE_DISABLED;game_hud.hide()
+	menu.hide();venue_picker.hide();overlay.hide();overlay_kind=""
+	modern.simulate=preview_mode
+	modern.start_modern(mode,index,saved_best,modern_fill_required,high_detail)
+	modern.set_muted(muted)
+	modern_venue_changed(index)
+	start_ambience()
+	layout()
+func modern_venue_changed(index:int):
+	play_music(ShiftState.VENUES[index].track)
+func pause_modern():
+	if not modern.active or modern.suspended:return
+	modern.suspended=true;modern.cancel_controls()
+	if is_instance_valid(ambience_player):ambience_player.stream_paused=true
+	modern_pause_panel()
+func modern_pause_panel():
+	modal_start("modern_pause","SHIFT PAUSED","Move between counters and catch the returning glasses.")
+	modal_button("RESUME SHIFT",resume_modern,true)
+	modal_button("SERVING: "+("HOLD TO FILL" if modern_fill_required else "INSTANT SERVE"),toggle_modern_fill)
+	modal_button("AUDIO & GRAPHICS",show_settings)
+	modal_button("MAIN MENU",show_menu);layout_modal()
+func resume_modern():
+	if not modern.active or modern.game.state in ["lost","complete"]:return
+	modern.suspended=false;overlay.hide();overlay_kind=""
+	if is_instance_valid(ambience_player):ambience_player.stream_paused=false
+func toggle_modern_fill():
+	modern_fill_required=not modern_fill_required
+	modern.game.configure_options(2,modern_fill_required);modern.refresh();save_settings();modern_pause_panel()
+func show_modern_result(win:bool):
+	var run:ModernLaneState=modern.game
+	saved_best=maxi(saved_best,run.score);save_settings();stop_ambience()
+	var headline:String="CITY TOUR COMPLETE" if win else "SHIFT OVER"
+	modal_start("modern_result",headline,"SCORE  "+str(run.score)+"\nBEST  "+str(saved_best)+"\nDRINKS  "+str(run.served)+"   •   GLASSES CAUGHT  "+str(run.caught))
+	modal_button("PLAY AGAIN",start_modern.bind(run.mode,run.first_venue),true)
+	modal_button("MAIN MENU",show_menu);layout_modal()
+func play_modern_fx(key:String):
+	if muted or effects_volume<=0:return
+	var run:ModernLaneState=modern.game
+	if key in ["pour","service"]:
+		var p:AudioStreamPlayer=players["serve"]
+		var stream:AudioStream=get_track("fx_"+ShiftState.VENUES[run.venue].track,false)
+		p.stream=stream if stream!=null else make_fx("serve")
+		if key=="pour":p.play()
+	elif key=="catch":play_retro_fx("retro_catch")
+	elif key=="fail":play_fx("miss")
 func build_retro():
 	retro=RetroArcade.new()
 	add_child(retro)
@@ -354,6 +411,7 @@ func back_og_options():
 	if og_options_in_run:retro_pause_panel()
 	else:show_menu()
 func start_retro():
+	if is_instance_valid(modern):modern.end_run()
 	retro_options.hide()
 	shift.state="retro"
 	world.hide();view.render_target_update_mode=SubViewport.UPDATE_DISABLED
@@ -430,6 +488,7 @@ func layout():
 	layout_menu(Rect2(sl,st,w,h),portrait,u)
 	layout_picker(Rect2(sl,st,w,h),portrait,u)
 	if is_instance_valid(retro):retro.layout_in(Rect2(sl,st,w,h),sz)
+	if is_instance_valid(modern):modern.layout_in(Rect2(sl,st,w,h),sz)
 	if is_instance_valid(retro_options):retro_options.layout_in(Rect2(sl,st,w,h),sz)
 	layout_modal()
 	refresh_bubbles()
@@ -713,7 +772,7 @@ func modal_button(s:String,action:Callable,primary:bool=false):
 	var u:float=clampf(minf(size.x,size.y)/720.0,.55,1.8)
 	var b=button(s,action,primary);font(b,18*u);b.custom_minimum_size.y=38*u;modal_content.add_child(b)
 func show_help():
-	modal_start("help","Behind the bar","1. Select one of three stations.\n2. Match the customer’s requested drink.\n3. Serve before the patience bar expires.\nCorrect orders earn points and combo tips. Three missed customers end a regular shift.\nKeyboard: 1–3 to select, Q W E R for drinks.\nPractice has unlimited time and no strikes.")
+	modal_start("help","Behind the bar","1. Tap a counter or use ▲/▼ to switch lanes.\n2. Tap SERVE to slide a drink toward a customer.\n3. Catch empty glasses returning toward you. Hold ◀/▶ to move along a counter.\nDo not let drinks fall or customers reach the tap. Clear the rush to advance.\nKeyboard: arrows/WASD, 1–4, Space or Enter.\nPractice has no strikes. Serving style can be changed while paused.")
 	modal_button("GOT IT",close_modal,true);layout_modal()
 func volume_row(label:String,bus:String,value:float):
 	var u:float=clampf(minf(size.x,size.y)/720.0,.75,1.8)
@@ -740,8 +799,11 @@ func toggle_quality():
 	high_detail=not high_detail
 	view.msaa_3d=Viewport.MSAA_2X if high_detail else Viewport.MSAA_DISABLED
 	world.stretch_shrink=1 if high_detail else 2
-	lounge.set_quality(high_detail);save_settings();show_settings()
+	lounge.set_quality(high_detail)
+	if is_instance_valid(modern):modern.set_quality(high_detail)
+	save_settings();show_settings()
 func close_modal():
+	if is_instance_valid(modern) and modern.active and overlay_kind=="settings":modern_pause_panel();return
 	if retro.active and overlay_kind=="settings":
 		retro_pause_panel();return
 	if overlay_kind=="settings" and shift.state=="paused":
@@ -760,6 +822,9 @@ func resume_shift():
 	shift.state="playing";overlay.hide();overlay_kind=""
 	if is_instance_valid(ambience_player):ambience_player.stream_paused=false
 func show_menu():
+	if is_instance_valid(modern):
+		if modern.active and modern.game.score>saved_best:saved_best=modern.game.score;save_settings()
+		modern.end_run()
 	if is_instance_valid(retro_options):retro_options.hide()
 	if is_instance_valid(retro):
 		if retro.active and retro.game.score>retro_best:
@@ -769,6 +834,7 @@ func show_menu():
 	play_music("menu");stop_ambience()
 	menu_best.text="BEST  "+str(saved_best)+"     /     OG  "+str(retro_best)
 func start_game(mode:String,venue:int=0,carry:bool=false):
+	if is_instance_valid(modern):modern.end_run()
 	if is_instance_valid(retro):retro.end_run()
 	shift.start(mode,venue,carry)
 	venue=shift.venue;venue_picker.hide();play_music(ShiftState.VENUES[venue].track);start_ambience()
@@ -943,6 +1009,16 @@ func _process(delta:float):
 		if toast_time>0:toast_time-=delta
 		else:toast.hide()
 func _unhandled_key_input(event:InputEvent):
+	if is_instance_valid(modern) and modern.active:
+		if event is InputEventKey:
+			if event.keycode==KEY_ESCAPE and event.pressed and not event.echo:
+				if overlay_kind=="settings":modern_pause_panel()
+				elif overlay_kind=="modern_result":show_menu()
+				elif modern.suspended:resume_modern()
+				else:pause_modern()
+				get_viewport().set_input_as_handled()
+			elif modern.key_event(event):get_viewport().set_input_as_handled()
+		return
 	if is_instance_valid(retro_options) and retro_options.visible:
 		if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE:back_og_options()
 		get_viewport().set_input_as_handled()
@@ -971,6 +1047,14 @@ func _unhandled_key_input(event:InputEvent):
 			if event.keycode in keys:select_lane(keys.find(event.keycode))
 			if event.keycode in recipes:serve_drink(recipes.find(event.keycode))
 func _notification(what:int):
+	if is_instance_valid(modern) and modern.active:
+		if what==NOTIFICATION_APPLICATION_PAUSED and not modern.suspended:pause_modern()
+		if what==NOTIFICATION_WM_GO_BACK_REQUEST:
+			if overlay_kind=="settings":modern_pause_panel()
+			elif overlay_kind=="modern_result":show_menu()
+			elif modern.suspended:resume_modern()
+			else:pause_modern()
+		return
 	if is_instance_valid(retro_options) and retro_options.visible:
 		if what==NOTIFICATION_WM_GO_BACK_REQUEST:back_og_options()
 		return
@@ -998,6 +1082,7 @@ func _load_save():
 		saved_best=int(cfg.get_value("stats","best",0))
 		retro_best=int(cfg.get_value("stats","retro_best",0))
 		read_og_settings(cfg)
+		modern_fill_required=bool(cfg.get_value("modern","require_fill",false))
 		effects_volume=float(cfg.get_value("audio","effects",.8))
 		music_volume=float(cfg.get_value("audio","music",.65))
 		ambience_volume=float(cfg.get_value("audio","ambience",.28))
@@ -1010,6 +1095,7 @@ func make_settings_config()->ConfigFile:
 	var cfg=ConfigFile.new()
 	cfg.set_value("og","difficulty",og_difficulty)
 	cfg.set_value("og","require_fill",og_fill_required)
+	cfg.set_value("modern","require_fill",modern_fill_required)
 	cfg.set_value("stats","best",saved_best);cfg.set_value("stats","retro_best",retro_best);cfg.set_value("audio","effects",effects_volume);cfg.set_value("display","high",high_detail)
 	cfg.set_value("audio","music",music_volume);cfg.set_value("audio","ambience",ambience_volume);cfg.set_value("audio","muted",muted)
 	return cfg
@@ -1043,6 +1129,7 @@ func update_mute_button():
 		mute_button.text="ON" if muted else "MUTE"
 		mute_button.tooltip_text="Restore sound" if muted else "Mute all audio"
 	if is_instance_valid(retro):retro.set_muted(muted)
+	if is_instance_valid(modern):modern.set_muted(muted)
 func toggle_mute():
 	muted=not muted;apply_audio_mix();update_mute_button();save_settings()
 func get_track(key:String,loop:bool=true)->AudioStream:
@@ -1180,6 +1267,10 @@ func run_smoke_test():
 		menu_actions[2].pressed.emit()
 		assert(venue_picker.visible)
 		venue_cards[i].pressed.emit()
+		assert(modern.active and modern.game.venue==i and modern.game.mode=="practice")
+		var mboard:ModernLaneBoard=modern.board
+		assert(mboard.room.rails.size()==4 and mboard.room.wall_art.resource_path.ends_with("venue_%d.webp"%i))
+		start_game("practice",i)
 		assert(shift.venue==i and shift.mode=="practice")
 		assert(lounge.wall_art.resource_path.ends_with("venue_%d.webp"%i))
 		assert(lounge.venue_decor.get_child_count()>=5 and lounge.counter_group.get_child_count()>=9)
@@ -1211,6 +1302,7 @@ func run_smoke_test():
 	music_player.stop();ambience_player.stop()
 	await get_tree().process_frame
 	print("PASS: eight live venue cards, matched realistic venue art and 3D foreground, soundtrack selection, audio mute.")
+	test_modern_lanes()
 	test_retro()
 
 	assert(safe_insets(Vector2(720,1280)).y>=64 if "--safe-preview" in OS.get_cmdline_user_args() else true)
@@ -1223,6 +1315,52 @@ func run_smoke_test():
 	await get_tree().create_timer(.3).timeout
 	get_tree().quit()
 
+func test_modern_lanes():
+	show_menu();modern_fill_required=false;start_modern("career",0)
+	var r:ModernLaneState=modern.game
+	var b:ModernLaneBoard=modern.board
+	assert(r.guests.size()==4 and b.room.rails.size()==4 and is_instance_valid(b.room.bartender_rig))
+	for sz in [Vector2(360,640),Vector2(720,1280),Vector2(640,360),Vector2(1280,720),Vector2(1536,709)]:
+		var area:=Rect2(8,30,sz.x-16,sz.y-50)
+		modern.layout_in(area,sz)
+		assert(area.encloses(modern.board.get_rect()) and area.encloses(modern.footer.get_rect()))
+		for lane in range(4):
+			var pt:Vector2=b.screen_point(lane,.5)
+			assert(b.closest_lane(pt)==lane,"Projected lane hit")
+			var clip:=Rect2(Vector2.ZERO,b.size).grow(3.)
+			for x in [0.,1.]:
+				assert(clip.has_point(b.screen_point(lane,x)),"Modern rail clipped: "+str(sz)+" lane "+str(lane)+" x "+str(x)+" p "+str(b.screen_point(lane,x))+" board "+str(b.size))
+		assert(modern.pour_button.position.x>modern.footer.size.x*.5)
+	layout()
+	for lane in range(4):
+		var pos:Vector2=b.get_global_rect().position+b.screen_point(lane,.50)
+		viewport_pointer(pos,true,true);viewport_pointer(pos,false,true)
+		assert(r.selected==lane,"Actual modern lane touch "+str(lane))
+	r.guests.clear();r.cups.clear();r.returns.clear();r.departing.clear();r.tips.clear();r.to_spawn=0
+	r.spawn_guest(1,.34);r.select_lane(1);b.sync_scene(0.)
+	var g_id:int=r.guests[0].id
+	assert(b.room.actors.has(g_id))
+	retro_pointer(modern.pour_button,true,true);retro_pointer(modern.pour_button,false,true)
+	assert(r.cups.size()==1)
+	for i in range(5):r.tick(.1);b.sync_scene(.1)
+	assert(r.served==1 and r.score>0)
+	for i in range(15):r.tick(.1);b.sync_scene(.1)
+	assert(r.returns.size()==1 and b.room.pool_empty.size()>=1)
+	r.returns[0].x=.11;r.select_lane(1);r.tick(.15);b.sync_scene(.15)
+	assert(r.caught==1)
+	pause_modern();assert(modern.suspended);resume_modern();assert(not modern.suspended)
+	r.guests.clear();r.cups.clear();r.returns.clear();r.departing.clear();r.to_spawn=0
+	r.tick(.1)
+	assert(r.state=="between")
+	for i in range(12):r.tick(.2)
+	modern.consume_events();b.sync_scene(.05)
+	assert(r.venue==1 and r.wave==2 and b.room.theme_index==1 and music_key=="irish")
+	r.venues_cleared=7;r.advance_wave();assert(r.state=="complete")
+	modern.consume_events();assert(overlay_kind=="modern_result")
+	start_modern("practice",5);r.fail("test");assert(r.strikes==0 and r.state=="playing")
+	start_modern("endless",6);r.advance_wave();assert(r.venue==6 and r.wave==2)
+	show_menu()
+	print("PASS: modern four 3D serving lanes, real tap launches, customer pushback, return catch, pause, career venue/music progression, practice and endless.")
 func retro_pointer(button:Button,down:bool,touch:bool):
 	viewport_pointer(button.get_global_rect().get_center(),down,touch)
 func viewport_pointer(pos:Vector2,down:bool,touch:bool,index:int=0):

@@ -1,4 +1,9 @@
 # Development handoff
+## 2026-12-31 — v0.5.0 modern lane rush
+- Career, Endless and Practice now launch ModernLaneArcade/ModernLaneState rather than the former three-station order matcher. Shared serving simulation uses four independent 3D counter islands with cups, pushback, hand-tracked sipping, returns/tips, misses, a moving bartender, projected lane touch and the v0.4.12 two-thumb deck. Modern Instant Serve defaults on, with saved Hold to Fill option in pause. Career clears a tour of all eight original venues; Endless stays at selected venue and escalates; Practice has no strikes. OG state, art, controls and options retained; previous order matcher retained as a developer regression path.
+- ModernLaneRoom/ModernLaneBoard use existing original photographic wall and volumetric rig art, actual modeled counters, lights/shadows, themed materials, tiled/wood floor shader and dynamic orthographic framing. Existing music, venue-specific serving effects, audio controls and high/performance graphics retained. No commercial title art, exact maps or music copied.
+- Tests: import, full old/OG regression and new projected lane, actual input, sliding/catch, pause, career/music progression, practice/endless checks. Review phone orientation screenshots and physical Android performance and ergonomics before merging main.
+
 ## 2026-12-31 — v0.4.12 OG two-thumb controls
 - Replaced ambiguous WALK/TAP labels with a compact arrow-only directional pad, reachable by the left thumb, and a large SERVE action at the right edge in both orientations. Increased footer target heights while respecting safe areas, preserved the fill meter below its short FILLING/RELEASE label.
 - Routed OG gameplay screen touches independently by finger ID; suppressed duplicate synthetic touch-mouse footer events, preserved real mouse and keyboard input, and cleared held inputs on pause/reset. Modern mode and all rules, audio, art and options unchanged.

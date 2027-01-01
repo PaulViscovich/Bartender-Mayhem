@@ -59,6 +59,7 @@ func new_button(value:String,action:Callable,primary:bool=false,warm:bool=false)
 	b.add_theme_color_override("font_pressed_color",INK)
 	b.pressed.connect(action)
 	return b
+func create_board()->RetroBoard:return RetroBoard.new()
 func _ready():
 	var bg:=ColorRect.new();bg.color=Color("#0a0f20");bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);bg.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(bg)
 	header=Panel.new();header.add_theme_stylebox_override("panel",style(NAVY,Color("#37546b")));add_child(header)
@@ -70,7 +71,7 @@ func _ready():
 	best_label=new_label("BEST  000000",Color("#aebccb"));header.add_child(best_label)
 	mute_button=new_button("MUTE",func():mute_requested.emit());header.add_child(mute_button)
 	pause_button=new_button("II",func():pause_requested.emit());header.add_child(pause_button)
-	board=RetroBoard.new();board.game=game;add_child(board)
+	board=create_board();board.game=game;add_child(board)
 	board.lane_tapped.connect(select)
 	lane_group=Panel.new();lane_group.mouse_filter=Control.MOUSE_FILTER_IGNORE;lane_group.add_theme_stylebox_override("panel",style(Color("#171f35"),Color("#2e3e5c")));footer.add_child(lane_group)
 	serve_group=Panel.new();serve_group.mouse_filter=Control.MOUSE_FILTER_IGNORE;serve_group.add_theme_stylebox_override("panel",style(Color("#142d30"),Color("#375e58")));footer.add_child(serve_group)

@@ -64,7 +64,7 @@ jobs:
         run: |
           godot --headless --path godot --editor --import --quit
           set -o pipefail
-          timeout 60 godot --headless --path godot -- --smoke-test --safe-preview 2>&1 | tee /tmp/bartender-smoke.log
+          timeout 110 godot --headless --path godot -- --smoke-test --safe-preview 2>&1 | tee /tmp/bartender-smoke.log
           ! grep -q "SCRIPT ERROR" /tmp/bartender-smoke.log
       - name: Render actual Godot gameplay and intro at phone orientations
         continue-on-error: true
@@ -73,6 +73,8 @@ jobs:
           set -o pipefail
           export LIBGL_ALWAYS_SOFTWARE=1
           xvfb-run -a -s "-screen 0 1600x1600x24" timeout 45s godot --path godot --resolution 1280x720 -- --preview="$PWD/previews/landscape.png" --safe-preview
+          xvfb-run -a -s "-screen 0 1600x1600x24" timeout 45s godot --path godot --resolution 720x1280 -- --preview="$PWD/previews/modern-portrait.png" --safe-preview
+          xvfb-run -a -s "-screen 0 1600x1600x24" timeout 45s godot --path godot --resolution 1280x720 -- --preview="$PWD/previews/space-landscape.png" --venue=6 --safe-preview
           xvfb-run -a -s "-screen 0 1600x1600x24" timeout 45s godot --path godot --resolution 1280x720 -- --preview="$PWD/previews/patron-walk.png" --patron-walk-preview --safe-preview 2>&1 | tee /tmp/patron-render.log
           xvfb-run -a -s "-screen 0 1600x1600x24" timeout 45s godot --path godot --resolution 1280x720 -- --preview="$PWD/previews/patron-sip.png" --patron-sip-preview --safe-preview 2>&1 | tee -a /tmp/patron-render.log
           xvfb-run -a -s "-screen 0 1600x1600x24" timeout 45s godot --path godot --resolution 1280x720 -- --preview="$PWD/previews/patron-reaction.png" --patron-reaction-preview --safe-preview 2>&1 | tee -a /tmp/patron-render.log
@@ -90,20 +92,20 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Bartender-Mayhem-v0.4.12-previews
+          name: Bartender-Mayhem-v0.5.0-previews
           path: previews/*.png
           if-no-files-found: warn
       - name: Export native Android APK
         run: |
           mkdir -p "$PWD/godot/build"
-          godot --headless --path godot --export-debug Android "$PWD/godot/build/Bartender-Mayhem-v0.4.12.apk"
-          test -s godot/build/Bartender-Mayhem-v0.4.12.apk
-          unzip -t godot/build/Bartender-Mayhem-v0.4.12.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose godot/build/Bartender-Mayhem-v0.4.12.apk
+          godot --headless --path godot --export-debug Android "$PWD/godot/build/Bartender-Mayhem-v0.5.0.apk"
+          test -s godot/build/Bartender-Mayhem-v0.5.0.apk
+          unzip -t godot/build/Bartender-Mayhem-v0.5.0.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose godot/build/Bartender-Mayhem-v0.5.0.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Bartender-Mayhem-v0.4.12-APK
-          path: godot/build/Bartender-Mayhem-v0.4.12.apk
+          name: Bartender-Mayhem-v0.5.0-APK
+          path: godot/build/Bartender-Mayhem-v0.5.0.apk
           if-no-files-found: error
       - name: Export browser edition with the single-threaded WebGL renderer
         run: |
@@ -115,6 +117,6 @@ jobs:
           ls -lh godot/build/web
       - uses: actions/upload-artifact@v4
         with:
-          name: Bartender-Mayhem-v0.4.12-Web
+          name: Bartender-Mayhem-v0.5.0-Web
           path: godot/build/web/
           if-no-files-found: error

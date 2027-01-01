@@ -1,8 +1,8 @@
-# Last Call: Bartender Mayhem · v0.4.12
+# Last Call: Bartender Mayhem · v0.5.0
 PAVSoftworks original fast-paced cocktail-service arcade game for Android and web, built in Godot 4.8.
 
 ## Eight venues, each with a distinct original soundtrack
-Choose any venue in Career, Endless Rush or Practice. Completing a career shift advances to the next venue.
+Choose any venue in Career, Endless Rush or Practice. Clear each lane rush to advance through all eight venues in Career, starting at the venue you select. Endless Rush increases crowd difficulty in a chosen venue; Practice has no life penalties.
 - Wild West Saloon — fast honky-tonk piano
 - Irish Pub — upbeat Celtic rock
 - 1950s Diner — rockabilly
@@ -12,14 +12,16 @@ Choose any venue in Career, Endless Rush or Practice. Completing a career shift 
 - Space Cantina — futuristic synthwave
 - Oktoberfest — fast Bavarian party music
 
-Each venue has its own original photoreal-rendered backbar architecture, two matching natural-proportion patron designs, physically modeled foreground counters, floor, props, materials, lighting, music and serving effects. The hybrid 2.5D/3D presentation preserves real spatial queue movement, depth and counter occlusion without the previous toy-like primitive character meshes. Each patron uses a volumetric skinned mesh on an 11-bone skeleton, with independently articulated arms, head and legs; walks in staggered strides, breathes and shifts weight, gestures when impatient or given a wrong drink, receives and sips the 3D drink, then walks away in a separate animation without blocking service.
+The modern game is now a full four-counter 3D arcade rush. Four individual parallel serving islands, distinct materials, original venue backbar artwork framed on physical geometry, modeled taps, dimensional flooring, highlights and animated volumetric actors react to the same sliding-glass mechanics. The bartender walks along the counters and dashes between lanes. A filled glass moves out to a guest, who is pushed back or leaves; guests who remain drink and return an empty glass. Catch empties, collect tips and clear the rush. All gameplay positions are normalized independently from the adaptive 3D camera. The previous station/order-match implementation is retained for regression testing, not used by Career/Endless/Practice.
+
+Use the compact arrow pad with your left thumb and SERVE with your right. Tap the actual 3D counter to select its lane. Instant Serve is the modern default; select Hold to Fill in the pause menu. Physical device performance and ergonomics still need validation.
 
 ## OG Arcade
 A separate original retro-action mode, with four angled serving counters in perspective, bartender serving from the right, customers entering from the left, original shaded 32×40 pixel sprites, hold/release pouring, animated customer pushback and drink states, active counter movement, early empty-glass catches, collectible tips with a brief crowd cooldown, and four starting lives, increasingly frantic waves and a separate best score. OG Options opens before a new run and from the pause menu. Five difficulty presets scale guest, spawn and return timing; Hold to Fill or Instant Serve is saved independently; the left-thumb direction pad has four arrow-only buttons and a separate large right-thumb SERVE button, with a live fill indicator beneath the label. Both thumb zones support independent touches. In Relaxed and Easy, Instant Serve also automatically returns the bartender to the tap so one tap reliably serves a full drink after walking. Tap a lane or use ↑/↓ to switch and return to the tap; hold ←/→ to move along a counter. Tap SERVE (Instant) or hold until full and release (Hold to Fill). Keyboard: 1–4, arrows/WASD, Space or Enter (hold/release). Extra lives at original score intervals. Four original rooms (Coyote Junction, Halftime Social, Amp Yard and Lunar Depot) progress through a 13-stage cycle with distinct crowd patterns and faster subsequent loops. Between rooms, the Tip Express bonus is a six-glass catch challenge without strikes. The original soundtrack is distinct from the modern venues.
 
 ## Audio and controls
 Original 48 kHz stereo instrumental music for every venue and the menu, stereo bar ambience and venue-specific serving effects. Separate saved music, effects and ambience settings, plus an in-game mute and pause button. Music loops during each shift.
-Tap a station, tap the 3D counter or an order bubble, then match the highlighted requested drink; keyboard 1–3, Q/W/E/R. After successful service, selection advances to the most urgent ready order if the previous station has none. Correct service builds combo tips; three missed customers end a shift. Practice has unlimited time and no strikes. Responsive safe-area layout and full-width counter support portrait and landscape. The portrait title image is separately framed to preserve the bartender, shaker and cocktails without stretching or hiding them behind the menu.
+Use arrows/WASD or the direction pad; 1–4 switch counters and Space/Enter serve. Each venue’s original serving cue accompanies the drink launch, with glass-catch and miss feedback. Shared mute/pause and individual audio settings are preserved. Full-width responsive 3D framing and safe-area layout support portrait and landscape. The portrait title artwork retains the bartender, shaker and cocktails without stretching.
 
 ## One project, multiple coding assistants
 
