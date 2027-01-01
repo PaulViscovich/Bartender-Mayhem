@@ -1,4 +1,9 @@
 # Development handoff
+## 2026-12-31 — v0.4.12 OG two-thumb controls
+- Replaced ambiguous WALK/TAP labels with a compact arrow-only directional pad, reachable by the left thumb, and a large SERVE action at the right edge in both orientations. Increased footer target heights while respecting safe areas, preserved the fill meter below its short FILLING/RELEASE label.
+- Routed OG gameplay screen touches independently by finger ID; suppressed duplicate synthetic touch-mouse footer events, preserved real mouse and keyboard input, and cleared held inputs on pause/reset. Modern mode and all rules, audio, art and options unchanged.
+- Added layout geometry and two simultaneous touch tests, including single launch, pointer release, fill-ready text, synthetic mouse suppression and pause cleanup. Full import/headless game smoke suite passed. Physical device verification remains pending. Continue reviewing integration/google-patrons before merging main.
+
 ## 2027-01-01 — v0.4.11 Google UI sync
 - Reviewed Google companion Last-Call at d7bf367178b784c9bda2e6912a242169f10f785b. Its Godot UI patch is based on v0.4.8; applied a three-way merge to canonical v0.4.10, preserving the v0.4.9 portrait framing and v0.4.10 Easy Instant Serve.
 - Added direct projected station and floating order bubble touch/click, matching recipe highlight, urgent-order focus, concise menu labels, grouped OG controls and live pour meter below the label. Skinned rig, shader and lounge match the existing implementation except trailing whitespace; retained them. No separate Vite/React/Three.js game copied.

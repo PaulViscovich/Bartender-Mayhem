@@ -371,7 +371,7 @@ func pause_retro():
 	retro.cancel_controls()
 	retro_pause_panel()
 func retro_pause_panel():
-	modal_start("retro_pause","OG ARCADE PAUSED","Hold pour until full and release." if og_fill_required else "Tap Serve to send a full drink.")
+	modal_start("retro_pause","OG ARCADE PAUSED","Hold SERVE until full, then release." if og_fill_required else "Tap Serve to send a full drink.")
 	modal_button("RESUME",resume_retro,true)
 	modal_button("OG OPTIONS",show_og_options)
 	modal_button("AUDIO & GRAPHICS",show_settings)
@@ -1225,11 +1225,11 @@ func run_smoke_test():
 
 func retro_pointer(button:Button,down:bool,touch:bool):
 	viewport_pointer(button.get_global_rect().get_center(),down,touch)
-func viewport_pointer(pos:Vector2,down:bool,touch:bool):
+func viewport_pointer(pos:Vector2,down:bool,touch:bool,index:int=0):
 	# Exercise viewport GUI routing, not just direct signal emission.
 	if touch:
 		var event:=InputEventScreenTouch.new()
-		event.position=pos;event.index=0;event.pressed=down
+		event.position=pos;event.index=index;event.pressed=down
 		get_viewport().push_input(event,true)
 	else:
 		var event:=InputEventMouseButton.new()
@@ -1322,11 +1322,47 @@ func test_retro():
 		for c in [retro.header,retro.footer,retro.board]:
 			assert(area.encloses(c.get_rect()),"OG bounds at "+str(sz))
 		var bounds=Rect2(Vector2.ZERO,retro.footer.size)
-		for c in [retro.up_button,retro.down_button,retro.left_button,retro.right_button,retro.pour_button,retro.lane_group,retro.walk_group]:
+		for c in [retro.up_button,retro.down_button,retro.left_button,retro.right_button,retro.pour_button,retro.lane_group,retro.serve_group]:
 			assert(bounds.grow(.1).encloses(c.get_rect()),"OG button bounds "+str(sz)+" control="+str(c.name)+" bounds="+str(bounds)+" rect="+str(c.get_rect()))
+		# Direction pad must be clustered at the lower left and the right
+		# thumb action must be isolated. Test both portrait and landscape.
+		assert(retro.up_button.position.x==retro.down_button.position.x)
+		assert(retro.up_button.position.y<retro.down_button.position.y)
+		assert(retro.left_button.position.x<retro.up_button.position.x and retro.right_button.position.x>retro.up_button.position.x)
+		assert(retro.lane_group.get_rect().end.x<retro.serve_group.position.x)
+		assert(retro.pour_button.position.x>retro.footer.size.x*.5 and retro.pour_button.size.y>=retro.up_button.size.y*1.8)
+		assert(retro.left_button.text=="◀" and retro.right_button.text=="▶" and retro.pour_button.text=="SERVE")
 	layout()
+	# Two independent fingers: the lane key can remain held while a
+	# second finger starts and releases a full serving on that lane.
+	var lane_pos:Vector2=retro.up_button.get_global_rect().get_center()
+	var serve_pos:Vector2=retro.pour_button.get_global_rect().get_center()
+	retro.select(1)
+	viewport_pointer(lane_pos,true,true,0)
+	assert(r.selected==0)
+	viewport_pointer(serve_pos,true,true,1)
+	assert(r.pouring and retro.touch_actions.size()==2)
+	viewport_pointer(lane_pos,false,true,0)
+	assert(r.pouring and retro.touch_actions.size()==1)
+	for i in range(4):r.tick(.11)
+	retro.refresh();assert(retro.pour_button.text=="RELEASE")
+	viewport_pointer(serve_pos,false,true,1)
+	assert(r.cups.size()==1 and not r.pouring and retro.touch_actions.is_empty())
+	# No double-fire from a mobile emulated mouse event; ordinary mouse
+	# still works. Pressing a movement arrow then pausing clears its hold.
+	var emulated:=InputEventMouseButton.new()
+	emulated.device=InputEvent.DEVICE_ID_EMULATION;emulated.position=serve_pos;emulated.global_position=serve_pos;emulated.button_index=MOUSE_BUTTON_LEFT
+	emulated.pressed=true;get_viewport().push_input(emulated,true)
+	assert(not r.pouring)
+	emulated.pressed=false;get_viewport().push_input(emulated,true)
+	var walk_pos:Vector2=retro.left_button.get_global_rect().get_center()
+	viewport_pointer(walk_pos,true,true,0);assert(r.walk_dir==1)
+	pause_retro();assert(r.walk_dir==0 and retro.touch_actions.is_empty())
+	viewport_pointer(walk_pos,false,true,0)
+	resume_retro()
+	print("PASS: split two-thumb layout, direction-only controls, independent simultaneous touches and pause cleanup.")
 	r.guests.clear();r.cups.clear();r.returns.clear();r.departing.clear();r.tips.clear()
-	r.spawn_guest(0,.30);r.spawn_timer=99;r.to_spawn=8
+	r.spawn_guest(0,.30);r.spawn_timer=99;r.to_spawn=8;r.cooldown=0.
 	retro.select(0)
 	retro.up_button.pressed.emit();assert(r.selected==3)
 	retro.down_button.pressed.emit();assert(r.selected==0)

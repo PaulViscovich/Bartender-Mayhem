@@ -21,7 +21,9 @@ var pour_button:Button
 var left_button:Button
 var right_button:Button
 var lane_group:Panel
-var walk_group:Panel
+var serve_group:Panel
+var touch_actions:Dictionary={}
+var suppress_touch_mouse:bool=false
 var pour_fill:ColorRect
 var best_label:Label
 var suspended:bool=false
@@ -51,6 +53,7 @@ func new_button(value:String,action:Callable,primary:bool=false,warm:bool=false)
 	b.add_theme_stylebox_override("normal",style(norm_bg,norm_edge))
 	b.add_theme_stylebox_override("hover",style(hover_bg,GOLD if warm else AQUA))
 	b.add_theme_stylebox_override("pressed",style(press_bg,GOLD if warm else AQUA))
+	b.add_theme_stylebox_override("hover_pressed",style(press_bg,GOLD if warm else AQUA))
 	b.add_theme_color_override("font_color",INK)
 	b.add_theme_color_override("font_hover_color",GOLD if warm else AQUA)
 	b.add_theme_color_override("font_pressed_color",INK)
@@ -70,14 +73,16 @@ func _ready():
 	board=RetroBoard.new();board.game=game;add_child(board)
 	board.lane_tapped.connect(select)
 	lane_group=Panel.new();lane_group.mouse_filter=Control.MOUSE_FILTER_IGNORE;lane_group.add_theme_stylebox_override("panel",style(Color("#171f35"),Color("#2e3e5c")));footer.add_child(lane_group)
-	walk_group=Panel.new();walk_group.mouse_filter=Control.MOUSE_FILTER_IGNORE;walk_group.add_theme_stylebox_override("panel",style(Color("#1e1c2b"),Color("#524735")));footer.add_child(walk_group)
-	up_button=new_button("▲  UP",func():move(-1));footer.add_child(up_button)
-	down_button=new_button("▼  DOWN",func():move(1));footer.add_child(down_button)
-	left_button=new_button("◀  WALK",func():pass,false,true);footer.add_child(left_button)
-	right_button=new_button("TAP  ▶",func():pass,false,true);footer.add_child(right_button)
+	serve_group=Panel.new();serve_group.mouse_filter=Control.MOUSE_FILTER_IGNORE;serve_group.add_theme_stylebox_override("panel",style(Color("#142d30"),Color("#375e58")));footer.add_child(serve_group)
+	up_button=new_button("▲",func():move(-1));footer.add_child(up_button)
+	down_button=new_button("▼",func():move(1));footer.add_child(down_button)
+	left_button=new_button("◀",func():pass,false,true);footer.add_child(left_button)
+	right_button=new_button("▶",func():pass,false,true);footer.add_child(right_button)
+	up_button.tooltip_text="Previous counter";down_button.tooltip_text="Next counter"
+	left_button.tooltip_text="Move left";right_button.tooltip_text="Move right"
 	left_button.button_down.connect(func():walk(1));left_button.button_up.connect(func():stop_walk(1))
 	right_button.button_down.connect(func():walk(-1));right_button.button_up.connect(func():stop_walk(-1))
-	pour_button=new_button("HOLD TO POUR",instant_serve_pressed,true);pour_button.clip_contents=true;footer.add_child(pour_button)
+	pour_button=new_button("SERVE",instant_serve_pressed,true);pour_button.clip_contents=true;footer.add_child(pour_button)
 	pour_fill=ColorRect.new();pour_fill.mouse_filter=Control.MOUSE_FILTER_IGNORE;pour_fill.color=GOLD;pour_fill.visible=false;pour_button.add_child(pour_fill)
 	# Preserve the v0.4.10 one-tap action and Hold-to-Fill down/up path.
 	pour_button.button_down.connect(hold_pour_start)
@@ -98,8 +103,8 @@ func layout_in(area:Rect2,whole:Vector2):
 	var u:float=clampf(minf(w,h)/640.,.55,1.75)
 	var pad:float=maxf(5.,8.*u)
 	var hh:float=maxf(48.,(86. if portrait else 63.)*u)
-	var fh:float=maxf(104. if portrait else 58.,(150. if portrait else 78.)*u)
-	hh=minf(hh,h*.22);fh=minf(fh,h*.24)
+	var fh:float=maxf(120. if portrait else 92.,(158. if portrait else 122.)*u)
+	hh=minf(hh,h*.22);fh=minf(fh,h*(.25 if portrait else .32))
 	at(header,Rect2(area.position,Vector2(w,hh)))
 	at(footer,Rect2(area.position+Vector2(0,h-fh),Vector2(w,fh)))
 	at(board,Rect2(area.position+Vector2(0,hh),Vector2(w,maxf(1.,h-hh-fh))))
@@ -120,42 +125,39 @@ func layout_in(area:Rect2,whole:Vector2):
 		for i in range(5):
 			var l:Label=[title_label,score_label,wave_label,life_label,best_label][i]
 			l.show();fit(l,19.*u,col);at(l,Rect2(pad+i*col,0,col,hh))
-	var grp_gap:float=maxf(pad*1.75,10.*u)
-	var inner_gap:float=maxf(4.,pad*.75)
-	var inset:float=maxf(3.,4.*u)
-	if portrait:
-		var cw:float=(w-2*pad-2*inner_gap-grp_gap)/4.
-		var rh:float=(fh-3*pad)*.5
-		var g1_x:float=pad
-		var g2_x:float=g1_x+2*cw+inner_gap+grp_gap
-		at(lane_group,Rect2(g1_x-inset*.5,pad-inset*.5,2*cw+inner_gap+inset,rh+inset))
-		at(walk_group,Rect2(g2_x-inset*.5,pad-inset*.5,2*cw+inner_gap+inset,rh+inset))
-		fit(up_button,19*u,cw);at(up_button,Rect2(g1_x,pad,cw,rh))
-		fit(down_button,19*u,cw);at(down_button,Rect2(g1_x+cw+inner_gap,pad,cw,rh))
-		fit(left_button,19*u,cw);at(left_button,Rect2(g2_x,pad,cw,rh))
-		fit(right_button,19*u,cw);at(right_button,Rect2(g2_x+cw+inner_gap,pad,cw,rh))
-		fit(pour_button,22*u,w-2*pad);at(pour_button,Rect2(pad,pad*2+rh,w-2*pad,rh))
-	else:
-		var usable:float=w-2*pad-2*inner_gap-2*grp_gap
-		var cw:float=usable*.152
-		var pw:float=usable-4*cw
-		var bh:float=fh-2*pad
-		var g1_x:float=pad
-		var g2_x:float=g1_x+2*cw+inner_gap+grp_gap
-		var p_x:float=g2_x+2*cw+inner_gap+grp_gap
-		at(lane_group,Rect2(g1_x-inset*.5,pad-inset*.5,2*cw+inner_gap+inset,bh+inset))
-		at(walk_group,Rect2(g2_x-inset*.5,pad-inset*.5,2*cw+inner_gap+inset,bh+inset))
-		fit(up_button,20*u,cw);at(up_button,Rect2(g1_x,pad,cw,bh))
-		fit(down_button,20*u,cw);at(down_button,Rect2(g1_x+cw+inner_gap,pad,cw,bh))
-		fit(left_button,20*u,cw);at(left_button,Rect2(g2_x,pad,cw,bh))
-		fit(right_button,20*u,cw);at(right_button,Rect2(g2_x+cw+inner_gap,pad,cw,bh))
-		fit(pour_button,22*u,pw);at(pour_button,Rect2(p_x,pad,pw,bh))
+	# Two-thumb deck: all movement stays near the left edge, with one
+	# large action on the right. Up/down share a column; horizontal
+	# arrows flank it, making direction obvious without wordy labels.
+	var gap:float=maxf(5.,7.*u)
+	var bh:float=fh-2*pad
+	var available_w:float=w-2*pad
+	var group_gap:float=maxf(gap*2.,available_w*.035)
+	var movement_w:float=available_w*.57 if portrait else minf(available_w*.45,bh*3.65)
+	var serve_w:float=available_w-movement_w-group_gap if portrait else minf(available_w*.34,bh*3.2)
+	var serve_x:float=w-pad-serve_w
+	var arrow_w:float=(movement_w-2*gap)/3.
+	var arrow_h:float=(bh-gap)*.5
+	var center_x:float=pad+arrow_w+gap
+	var inset:float=minf(3.,pad*.5)
+	at(lane_group,Rect2(pad-inset,pad-inset,movement_w+2*inset,bh+2*inset))
+	at(serve_group,Rect2(serve_x-inset,pad-inset,serve_w+2*inset,bh+2*inset))
+	for b in [up_button,down_button,left_button,right_button]:
+		fit(b,minf(arrow_h*.65,arrow_w*.64),arrow_w)
+	at(left_button,Rect2(pad,pad,arrow_w,bh))
+	at(up_button,Rect2(center_x,pad,arrow_w,arrow_h))
+	at(down_button,Rect2(center_x,pad+arrow_h+gap,arrow_w,arrow_h))
+	at(right_button,Rect2(center_x+arrow_w+gap,pad,arrow_w,bh))
+	# Fit the long ready label once to avoid clipping while holding.
+	pour_button.text="RELEASE"
+	fit(pour_button,minf(34.*u+4.,bh*.38),serve_w)
+	at(pour_button,Rect2(serve_x,pad,serve_w,bh))
+	refresh_serve_label()
 	update_pour_fill()
 	board.queue_redraw()
 func start_run(best:int):
-	game.reset();high_score=best;active=true;suspended=false;show();refresh()
+	clear_touch_controls();game.reset();high_score=best;active=true;suspended=false;show();refresh()
 func end_run():
-	active=false;suspended=false;game.cancel_controls();hide()
+	clear_touch_controls();active=false;suspended=false;game.cancel_controls();hide()
 func select(lane:int):
 	if suspended or not active:return
 	game.select_lane(lane);board.queue_redraw()
@@ -179,8 +181,53 @@ func pour_start():
 func pour_release():
 	if suspended or not active:return
 	game.release_pour();consume_events();refresh()
+func clear_touch_controls():
+	for button in touch_actions.values():
+		if is_instance_valid(button):button.set_pressed_no_signal(false)
+	touch_actions.clear()
 func cancel_controls():
-	game.cancel_controls();refresh()
+	clear_touch_controls();game.cancel_controls();refresh()
+func touch_button_at(pos:Vector2)->Button:
+	for button in [up_button,down_button,left_button,right_button,pour_button]:
+		if button.get_global_rect().has_point(pos):return button
+	return null
+func _input(event:InputEvent):
+	# Keep regular mouse/keyboard behavior, but own gameplay touches by
+	# finger ID rather than relying on the single emulated mouse.
+	if event is InputEventMouseButton and event.device==InputEvent.DEVICE_ID_EMULATION and event.button_index==MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			suppress_touch_mouse=active and not suspended and visible and footer.get_global_rect().has_point(event.position)
+		if suppress_touch_mouse:
+			get_viewport().set_input_as_handled()
+			if not event.pressed:suppress_touch_mouse=false
+		return
+	if not active or suspended or not visible:return
+	if event is InputEventScreenTouch:
+		if event.pressed and not event.canceled:
+			var button:Button=touch_button_at(event.position)
+			if button==null:return
+			get_viewport().set_input_as_handled()
+			if touch_actions.has(event.index) or touch_actions.values().has(button):return
+			touch_actions[event.index]=button
+			button.set_pressed_no_signal(true)
+			if button==up_button:move(-1)
+			elif button==down_button:move(1)
+			elif button==left_button:walk(1)
+			elif button==right_button:walk(-1)
+			else:pour_start()
+		elif touch_actions.has(event.index):
+			get_viewport().set_input_as_handled()
+			var button:Button=touch_actions[event.index]
+			touch_actions.erase(event.index)
+			button.set_pressed_no_signal(false)
+			if button==left_button:stop_walk(1)
+			elif button==right_button:stop_walk(-1)
+			elif button==pour_button and game.fill_required:
+				if event.canceled:game.cancel_controls();refresh()
+				else:pour_release()
+	elif event is InputEventScreenDrag and touch_actions.has(event.index):
+		get_viewport().set_input_as_handled()
+
 func set_muted(value:bool):
 	muted=value
 	if is_instance_valid(mute_button):mute_button.text="ON" if value else "MUTE"
@@ -210,11 +257,13 @@ func update_pour_fill():
 	var sb:StyleBoxFlat=pour_button.get_theme_stylebox("normal")
 	if sb:
 		sb.border_color=AQUA if (not active_fill or game.fill>=.999) else GOLD
+func refresh_serve_label():
+	pour_button.text="RELEASE" if game.fill_required and game.pouring and game.fill>=.999 else ("FILLING" if game.fill_required and game.pouring else "SERVE")
 func refresh():
 	score_label.text="SCORE  %06d"%game.score
 	life_label.text="LIVES  "+str(game.lives())
 	pour_button.action_mode=BaseButton.ACTION_MODE_BUTTON_RELEASE if game.fill_required else BaseButton.ACTION_MODE_BUTTON_PRESS
-	pour_button.text=("RELEASE TO SERVE" if game.pouring and game.fill>=.999 else ("FILLING  %d%%"%int(game.fill*100) if game.pouring else "HOLD TO POUR")) if game.fill_required else "TAP TO SERVE"
+	refresh_serve_label()
 	wave_label.text="BONUS" if game.state in ["bonus","bonus_clear"] else "STAGE  "+str(game.wave)
 	best_label.text="BEST  %06d"%maxi(high_score,game.score)
 	update_pour_fill()

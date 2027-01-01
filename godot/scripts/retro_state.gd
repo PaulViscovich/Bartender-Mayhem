@@ -67,7 +67,7 @@ func configure_options(level:int,requires_fill:bool):
 	difficulty=clampi(level,0,DIFFICULTIES.size()-1)
 	fill_required=requires_fill
 	cancel_controls()
-	if state=="playing":say("HOLD POUR • RELEASE WHEN FULL" if fill_required else "TAP SERVE • WALK TO CATCH",2.)
+	if state=="playing":say("HOLD SERVE • RELEASE WHEN FULL" if fill_required else "TAP SERVE • CATCH EMPTY GLASSES",2.)
 func lives()->int:return maxi(0,MAX_STRIKES+bonus_lives-strikes)
 func award(points:int):
 	score+=points
@@ -121,7 +121,7 @@ func start_wave(initial:bool=false):
 	for lane in range(LANES):
 		spawn_guest(lane,.68+float(posmod(lane+int(STAGES[stage_index()][4]),LANES))*.07)
 	to_spawn-=LANES
-	say(("HOLD POUR • RELEASE WHEN FULL" if fill_required else "TAP SERVE • WALK TO CATCH") if initial else "STAGE "+str(wave)+" — RUSH!",4.)
+	say(("HOLD SERVE • RELEASE WHEN FULL" if fill_required else "TAP SERVE • CATCH EMPTY GLASSES") if initial else "STAGE "+str(wave)+" — RUSH!",4.)
 func say(value:String,seconds:float=1.35):
 	message=value;message_time=seconds
 func spawn_guest(lane:int,x:float=.98):
