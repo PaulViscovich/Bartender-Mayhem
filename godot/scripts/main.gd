@@ -126,6 +126,10 @@ func _ready():
 		if "--retro-preview" in args:
 			start_retro()
 			retro.simulate=true
+			for a in args:
+				if a.begins_with("--og-venue="):
+					retro.game.wave=[1,4,7,10][clampi(int(a.trim_prefix("--og-venue=")),0,3)]
+					retro.game.start_wave(true)
 			retro.game.select_lane(1)
 			retro.game.begin_pour()
 			for _i in range(4):retro.game.tick(.12)
@@ -1497,6 +1501,14 @@ func test_retro():
 			assert(board.lane_end[lane]<board.logical.x,"OG rail clipped: "+str(sz))
 			assert(left.x<right.x and left.y>right.y,"OG right-hand tap and angled rail")
 			assert(board.rail_point(lane,.5).is_equal_approx(board.rail_point(lane,0.).lerp(board.rail_point(lane,1.),.5)))
+			var board_clip:=Rect2(Vector2.ZERO,board.logical-Vector2(0.,15.))
+			for x in [0.,.5,1.]:
+				var guest_rect:Rect2=board.guest_bounds(lane,x)
+				var player_rect:Rect2=board.bartender_bounds(lane,x)
+				assert(board_clip.encloses(guest_rect) and board_clip.encloses(player_rect),"OG layered actor clipped "+str(sz)+" lane "+str(lane)+" at "+str(x)+" guest "+str(guest_rect)+" bartender "+str(player_rect))
+				var edge:float=board.rail_y(lane,x)
+				assert(guest_rect.end.y>edge-board.counter_depth(lane) and guest_rect.end.y<edge+board.counter_face(lane),"Patron feet occluded behind solid counter")
+				assert(player_rect.end.y>edge+board.counter_face(lane),"Bartender feet on near aisle")
 			var touch:=InputEventScreenTouch.new()
 			touch.pressed=true;touch.position=board.rail_point(lane,.5)*board.px
 			board._gui_input(touch)

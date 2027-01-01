@@ -1,4 +1,9 @@
 # Development handoff
+## 2026-12-31 — v0.5.2 OG cabinet graphics
+- Refreshed only OG presentation using its own original four venues and sprite atlas. More colorful room-specific palettes, original illuminated house signs, wall fixtures, solid shaded counter faces, larger distinct full/empty mugs, and correctly layered customers behind counters and bartender in front. Existing angled lanes, normalized collision coordinates, original rules, audio, difficulty, pause, mute and two-thumb controls unchanged. No commercial screenshots or assets imported.
+- Modified retro_board.gd, main.gd (layout assertions and preview flag), export presets, workflow, README and handoff. Expanded visual regression renders to all four OG venues.
+- Verify actual phone portrait/landscape and all venue previews; physical Android testing remains pending.
+
 ## 2026-12-31 — v0.5.1 numbered levels and facing
 - Level Rush and Endless Rush start directly in the first venue. Each level clear visits the next bar; level 9 wraps to the first bar, continuing with higher crowd speed, faster returns and shorter arrival intervals. Scores/lives carry. Practice retains the venue picker and no-strike rules. The difficulty ramp approaches playable limits independent of venue number.
 - Modern volumetric customers now face the actual world-space direction of motion, including pushback and departure. Bartender follows real movement along counters and between lanes. Stationary guests stop walking; stride cadence reflects speed. Existing original assets, audio and OG edition retained.

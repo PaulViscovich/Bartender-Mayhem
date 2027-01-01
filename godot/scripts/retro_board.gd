@@ -61,10 +61,10 @@ const CYAN=Color("#57dfb7")
 const GOLD=Color("#ffbd53")
 const BG=Color("#11152a")
 const ROOMS=[
-	{"name":"COYOTE JUNCTION","wall":Color("#483342"),"bar":Color("#9b5144"),"trim":Color("#ffce83"),"tile":Color("#63454e"),"floor":Color("#302537")},
-	{"name":"HALFTIME SOCIAL","wall":Color("#27484a"),"bar":Color("#407e77"),"trim":Color("#aef1a4"),"tile":Color("#38545d"),"floor":Color("#1c3037")},
-	{"name":"AMP YARD","wall":Color("#3d2745"),"bar":Color("#77518d"),"trim":Color("#ff83a6"),"tile":Color("#523556"),"floor":Color("#271d32")},
-	{"name":"LUNAR DEPOT","wall":Color("#233b5c"),"bar":Color("#465e9e"),"trim":Color("#87dbed"),"tile":Color("#2d4668"),"floor":Color("#19263e")}
+	{"name":"COYOTE JUNCTION","wall":Color("#743647"),"bar":Color("#b65c26"),"trim":Color("#ffd06a"),"tile":Color("#3c7475"),"floor":Color("#285457"),"detail":Color("#f68a59")},
+	{"name":"HALFTIME SOCIAL","wall":Color("#193956"),"bar":Color("#267da2"),"trim":Color("#ffdb78"),"tile":Color("#426884"),"floor":Color("#274660"),"detail":Color("#7ef7b4")},
+	{"name":"AMP YARD","wall":Color("#4e2466"),"bar":Color("#a63677"),"trim":Color("#ffc85d"),"tile":Color("#563a79"),"floor":Color("#30254c"),"detail":Color("#e675e1")},
+	{"name":"LUNAR DEPOT","wall":Color("#172b61"),"bar":Color("#416bb6"),"trim":Color("#8aedeb"),"tile":Color("#354d80"),"floor":Color("#1c3257"),"detail":Color("#ddadff")}
 ]
 func _ready():
 	mouse_filter=Control.MOUSE_FILTER_STOP
@@ -72,17 +72,17 @@ func _ready():
 func prepare_geometry():
 	px=maxf(.1,minf(size.x/320.,size.y/218.))
 	logical=size/px
-	lane_top=30.
-	lane_height=maxf(30.,(logical.y-lane_top-20.)/RetroRushState.LANES)
+	lane_top=32.
+	lane_height=maxf(30.,(logical.y-lane_top-19.)/RetroRushState.LANES)
 	# Four banks recede toward the top of the room, with individual
 	# oblique counter tops. Keep the normalized simulation unchanged:
 	# x=0 is the right-hand tap, x=1 the left-hand entrance.
-	var margin:float=maxf(18.,7.*sprite_unit()+7.)
+	var margin:float=maxf(22.,8.*sprite_unit()+8.)
 	for lane in range(RetroRushState.LANES):
 		var depth:float=float(RetroRushState.LANES-1-lane)
-		lane_start[lane]=margin+depth*logical.x*.048
-		lane_end[lane]=logical.x-margin-depth*logical.x*.065
-		rail_rise[lane]=minf(lane_height*.18,logical.x*(.025+.008*lane))
+		lane_start[lane]=margin+depth*logical.x*.041
+		lane_end[lane]=logical.x-margin-depth*logical.x*.057
+		rail_rise[lane]=minf(lane_height*.20,logical.x*(.025+.008*lane))
 func _gui_input(event:InputEvent):
 	var hit:bool=(event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT) or (event is InputEventScreenTouch and event.pressed)
 	if hit:
@@ -109,11 +109,30 @@ func center(value:String,y:float,s:int,c:Color):
 func x_at(lane:int,position:float)->float:
 	return lerpf(lane_end[lane]-5.,lane_start[lane]+5.,position)
 func rail_y(lane:int,position:float=.5)->float:
-	return lane_top+lane*lane_height+lane_height*.72+lerpf(-rail_rise[lane]*.5,rail_rise[lane]*.5,position)
+	return lane_top+lane*lane_height+lane_height*.64+lerpf(-rail_rise[lane]*.5,rail_rise[lane]*.5,position)
 func rail_point(lane:int,position:float)->Vector2:
 	return Vector2(x_at(lane,position),rail_y(lane,position))
 func sprite_unit()->float:
-	return clampf(lane_height/28.,1.0,3.25 if logical.y>logical.x else 2.1)
+	return clampf(lane_height/24.,1.0,3.40 if logical.y>logical.x else 2.25)
+func counter_depth(lane:int)->float:
+	return maxf(5.,lane_height*(.14+.008*lane))
+func counter_face(lane:int)->float:
+	return maxf(5.,lane_height*(.17+.008*lane))
+func actor_unit(lane:int)->float:
+	return sprite_unit()*(.88+.06*lane)
+func guest_bounds(lane:int,position:float)->Rect2:
+	var unit:float=actor_unit(lane)
+	var point:Vector2=rail_point(lane,clampf(position,-.025,1.045))
+	# Patrons stand behind the counter. The solid top and front will
+	# occlude the lower body instead of allowing feet on the countertop.
+	var foot:float=point.y+counter_face(lane)*.52
+	return Rect2(point.x-7.*unit,foot-17.5*unit,14.*unit,17.5*unit)
+func bartender_bounds(lane:int,position:float)->Rect2:
+	var unit:float=actor_unit(lane)
+	var point:Vector2=rail_point(lane,position)
+	var x:float=clampf(point.x-7.*unit if position>.05 else point.x-2.*unit,2.,logical.x-14.*unit-3.)
+	var foot:float=point.y+counter_face(lane)+3.
+	return Rect2(x,foot-17.5*unit,14.*unit,17.5*unit)
 func poly(points:Array[Vector2],color:Color):
 	draw_colored_polygon(PackedVector2Array(points),color)
 func character(row:int,pose:int,position:Vector2,unit:float,mirror:bool=false):
@@ -123,156 +142,203 @@ func character(row:int,pose:int,position:Vector2,unit:float,mirror:bool=false):
 	if mirror:dest=Rect2(position.x+w,position.y,-w,h)
 	draw_texture_rect_region(CHARACTER_ATLAS,dest,Rect2(pose*32,row*40,32,40))
 func patron(g:Dictionary,leaving:bool=false):
-	var unit:float=sprite_unit()*(.88+.06*g.lane)
-	var pos:Vector2=rail_point(g.lane,clampf(g.x,-.025,1.045))
-	var x:float=pos.x-7.*unit
+	var unit:float=actor_unit(g.lane)
+	var bounds:Rect2=guest_bounds(g.lane,g.x)
 	var phase:String=str(g.get("phase","walk"))
-	var y:float=pos.y-17.5*unit-3.+(sin(game.clock*10.+float(g.id))*.8 if phase=="walk" else 0.)
+	var bob:float=sin(game.clock*10.+float(g.id))*.65 if phase=="walk" else 0.
 	var pose:int=2 if phase=="drink" else (3 if phase=="push" else posmod(int(game.clock*8.+g.id),2))
-	character(game.room_index()*4+g.kind,pose,Vector2(x,y),unit,leaving or phase=="push")
+	character(game.room_index()*4+g.kind,pose,bounds.position+Vector2(0.,bob),unit,leaving or phase=="push")
 	if phase=="drink":
-		var width:float=12.*unit
-		rect(pos.x-width*.5,y-3.,width,2.,Color("#302435"))
-		rect(pos.x-width*.5,y-3.,width*clampf(float(g.drink_left)/1.2,0.,1.),2.,GOLD)
+		var meter_y:float=maxf(lane_top+g.lane*lane_height+1.,bounds.position.y-3.)
+		var width:float=10.*unit
+		rect(bounds.get_center().x-width*.5,meter_y,width,2.,Color("#181c2a"))
+		rect(bounds.get_center().x-width*.5,meter_y,width*clampf(float(g.drink_left)/1.2,0.,1.),2.,GOLD)
 func bartender(lane:int):
-	var unit:float=sprite_unit()*(.88+.06*lane)
-	var pos:Vector2=rail_point(lane,game.player_pos)
-	var x:float=minf(logical.x-14.*unit-3.,pos.x-7.*unit if game.player_pos>.05 else pos.x-2.*unit)
-	var y:float=pos.y-17.5*unit-3.
+	var unit:float=actor_unit(lane)
+	var bounds:Rect2=bartender_bounds(lane,game.player_pos)
 	var pose:int=3 if game.pouring else (posmod(int(game.clock*11.),2) if game.walk_dir!=0 else 0)
-	character(16,pose,Vector2(x,y),unit,game.walk_dir<0)
+	# The original bartender atlas faces left; mirror only for a walk
+	# toward the right-hand tap. Feet belong on the aisle in front.
+	character(16,pose,bounds.position,unit,game.walk_dir<0)
 	if game.pouring:
 		var tap:Vector2=rail_point(lane,.055)
-		rect(tap.x-6.,tap.y-14.,12.,4.,Color("#1d293a"))
-		if game.fill>0.:rect(tap.x-5.,tap.y-13.,10.*game.fill,2.,CYAN if game.fill>=.999 else GOLD)
+		rect(tap.x-6.,tap.y-19.,12.,4.,Color("#141b29"))
+		if game.fill>0.:rect(tap.x-5.,tap.y-18.,10.*game.fill,2.,CYAN if game.fill>=.999 else GOLD)
 func glass(lane:int,pos:float,empty:bool,tip:bool=false):
 	var point:Vector2=rail_point(lane,clampf(pos,-.025,1.045))
-	var x:float=point.x-3.
-	var y:float=point.y-8.
-	rect(x-1,y,7,9,Color("#142333"))
-	rect(x,y,5,7,Color("#9fe6df") if empty else Color("#f5b550"))
-	rect(x+1,y+1,3,5,BG if empty else Color("#e5863d"))
-	rect(x+5,y+1,2,4,Color("#defde7"))
-	rect(x-1,y-1,8,2,Color("#e8f7df"))
-	if tip:
-		rect(x+1,y-5,3,3,GOLD);rect(x+2,y-6,1,5,GOLD)
+	# Large readable pixel mug, with handle and unmistakable foam/empty
+	# status. Its bottom stays on the same rail the collision uses.
+	var u:float=clampf(sprite_unit()*.72,1.,1.75)
+	var x:float=point.x-3.*u
+	var y:float=point.y-10.*u
+	var edge:=Color("#111522")
+	rect(x-u,y,8*u,9*u,edge)
+	rect(x+6*u,y+2*u,3*u,5*u,edge)
+	rect(x+6*u,y+3*u,2*u,3*u,Color("#c5fbf7"))
+	rect(x,y+u,6*u,7*u,Color("#8ad7ec") if empty else Color("#ffc455"))
+	rect(x+u,y+2*u,3*u,5*u,Color("#263d58") if empty else Color("#d16b26"))
+	rect(x+u,y+2*u,u,5*u,Color("#b3f2fa") if empty else Color("#fff3ac"))
+	if empty:
+		rect(x-u,y,8*u,u,Color("#d2f6f7"))
+	else:
+		rect(x-u,y-u,8*u,2*u,Color("#ffefb6"))
+		rect(x+u,y-2*u,4*u,u,Color("#fffaf0"))
+	if tip:rect(x+2*u,y-4*u,3*u,3*u,GOLD)
+func marquee(room:Dictionary):
+	# Independent original house sign, with theme-specific pixel emblems.
+	var w:float=minf(logical.x-46.,float(room.name.length())*12.+46.)
+	var x:float=(logical.x-w)*.5
+	rect(x-2,3,w+4,23,Color("#101526"))
+	rect(x,4,w,21,room.trim.darkened(.28))
+	rect(x+2,6,w-4,17,room.wall.darkened(.52))
+	rect(x+4,7,w-8,1,room.detail)
+	center(room.name,22,14,room.trim)
+	for side in [x-10.,x+w+10.]:
+		rect(side-4,5,8,17,room.wall.darkened(.55))
+		match game.room_index():
+			0: # ochre lantern
+				rect(side-2,8,4,9,room.trim)
+				rect(side-3,7,6,2,room.detail)
+			1: # small LED scoreboard lamp
+				for i in range(3):rect(side-2,8+i*4,4,2,room.detail)
+			2: # speaker cabinet
+				rect(side-3,7,6,6,room.detail.darkened(.30))
+				rect(side-2,8,4,4,room.wall)
+				rect(side-3,15,6,4,room.detail)
+			3: # airlock lights
+				rect(side-2,8,4,3,room.trim)
+				rect(side-2,14,4,4,room.detail)
 func scenery(room:Dictionary):
-	rect(0,0,logical.x,logical.y,BG)
-	rect(1,1,logical.x-2,25,room.wall)
-	for i in [0,4]:
-		var x:float=10.+float(i)*(logical.x-20.)/4.
-		rect(x-5,2,10,2,room.trim.darkened(.38))
-		rect(x-3,4,6,3,room.trim)
-		rect(x-1,7,2,2,INK)
-	center(room.name,21,13,room.trim)
-	rect(0,26,logical.x,2,room.trim)
-	# Original downstage trapezoid, side walls and oblique wood/metal counters.
-	var back_y:float=lane_top
+	rect(0,0,logical.x,logical.y,room.wall.darkened(.42))
+	rect(0,0,logical.x,29,room.wall)
+	marquee(room)
+	rect(0,28,logical.x,2,room.detail.darkened(.25))
+	# A broad original stage apron, deeper front faces and strong color
+	# separation echo the clarity of vintage arcade graphics.
+	var back_y:float=lane_top-2.
 	var front_y:float=logical.y-15.
-	poly([Vector2(lane_start[0]-12.,back_y),Vector2(lane_end[0]+12.,back_y),Vector2(logical.x,front_y),Vector2(0.,front_y)],room.floor)
-	poly([Vector2(0.,back_y),Vector2(lane_start[0]-12.,back_y),Vector2(0.,front_y)],room.wall.darkened(.26))
-	poly([Vector2(lane_end[0]+12.,back_y),Vector2(logical.x,back_y),Vector2(logical.x,front_y)],room.wall)
+	var back_l:float=maxf(0.,lane_start[0]-14.)
+	var back_r:float=minf(logical.x,lane_end[0]+14.)
+	poly([Vector2(back_l,back_y),Vector2(back_r,back_y),Vector2(logical.x,front_y),Vector2(0.,front_y)],room.floor)
+	poly([Vector2(0.,back_y),Vector2(back_l,back_y),Vector2(0.,front_y)],room.wall)
+	poly([Vector2(back_r,back_y),Vector2(logical.x,back_y),Vector2(logical.x,front_y)],room.wall.darkened(.18))
+	draw_line(Vector2(back_l,back_y),Vector2(0.,front_y),room.detail.darkened(.18),2.,false)
+	draw_line(Vector2(back_r,back_y),Vector2(logical.x,front_y),room.detail.darkened(.18),2.,false)
+	# Floor stripes stay subtle so cups and faces always read clearly.
 	for lane in range(RetroRushState.LANES):
 		var top:float=lane_top+lane_height*lane
 		var start:float=lane_start[lane]
 		var end:float=lane_end[lane]
-		var left:=Vector2(start,rail_y(lane,1.))
-		var right:=Vector2(end,rail_y(lane,0.))
-		var depth:float=5.+lane*1.15
-		var face:float=5.+lane*1.15
-		var active:bool=lane==game.selected
-		var imminent:bool=false
-		for cup in game.returns:
-			if cup.lane==lane and cup.x<.28:imminent=true
-		# Pixel cabinet masonry, tiled floor seams, recessed entrance and
-		# hand-drawn trim: the same oblique rail geometry across all themes.
-		var floor_left:Vector2=left+Vector2(-9.,face+6.)
-		var floor_right:Vector2=right+Vector2(9.,face+6.)
-		draw_line(floor_left,floor_right,room.tile.darkened(.18),1.,false)
-		for j in range(12):
-			var t:float=float(j)/11.
-			var fp:Vector2=floor_left.lerp(floor_right,t)
-			draw_line(fp,fp+Vector2(-4.+8.*t,5.),room.tile.darkened(.18),1.,false)
-		# Original entrance arch: a short pocket rather than a replica door.
-		var entrance_y:float=left.y-14.
-		rect(start-10.,entrance_y,12.,14.,room.wall.darkened(.48))
-		rect(start-11.,entrance_y-2.,14.,2.,room.trim.darkened(.25))
-		rect(start-11.,entrance_y,2.,14.,room.trim.darkened(.41))
-		rect(start+1.,entrance_y,2.,14.,room.trim.darkened(.25))
-		rect(start-8.,entrance_y+2.,8.,1.,room.trim.darkened(.5))
-		for j in range(4):
-			var t:float=float(j+.5)/4.
-			var x:float=lerpf(start+10.,end-10.,t)
-			var y:float=top+5.
-			var w:float=minf(25.,(end-start)*.16)
-			var h:float=minf(15.,lane_height*.24)
-			match game.room_index():
-				0:
-					rect(x-w*.5,y,w,h,room.wall.darkened(.24))
-					for k in range(3):
-						rect(x-w*.37+k*w*.24,y+2,w*.13,h-4,room.bar.darkened(.3))
-				1:
-					rect(x-w*.5,y,w,h,Color("#152a34"))
-					rect(x-w*.35,y+2,w*.7,2,room.trim)
-					rect(x-w*.22,y+h-4,w*.44,2,room.trim.darkened(.3))
-				2:
-					rect(x-w*.35,y,w*.7,h,Color("#1f1d2e"))
-					draw_circle(Vector2(x,y+h*.5),maxf(2.,h*.28),room.bar)
-					rect(x-1.,y+h*.5-1.,2.,2.,room.trim)
-				3:
-					rect(x-w*.5,y,w,h,Color("#152234"))
-					rect(x-w*.42,y+2,w*.84,1,room.trim)
-					for k in range(3):
-						rect(x-w*.3+k*w*.28,y+h*.55,2.,2.,room.trim)
-		# Bar top, beveled front and side face. Every drink and actor uses
-		# exactly the same continuous rail projection, including collision visuals.
-		var back:=Vector2(5.,-depth)
-		var down:=Vector2(0.,face)
-		poly([left+Vector2(-3.,2.),right+Vector2(5.,2.),right+down+Vector2(6.,3.),left+down+Vector2(-3.,3.)],Color("#100e1c"))
-		poly([left,right,right+back,left+back],room.bar.lightened(.17))
-		poly([left,right,right+down,left+down],room.bar.darkened(.22))
-		poly([right,right+back,right+back+down,right+down],room.bar.darkened(.40))
-		draw_line(left+back*.68,right+back*.68,room.bar.lightened(.36),1.,false)
-		draw_line(left+Vector2(0.,1.),right+Vector2(0.,1.),room.trim.darkened(.21),2.,false)
-		draw_line(left,right,room.trim.lightened(.12),1.,false)
-		draw_line(left+down,right+down,room.bar.darkened(.55),1.,false)
-		for j in range(10):
-			var pt:Vector2=left.lerp(right,(j+.5)/10.)
-			draw_line(pt+Vector2(0.,3.),pt+Vector2(0.,face-1.),room.bar.lightened(.05),2.,false)
-			draw_line(pt+Vector2(2.,3.),pt+Vector2(2.,face-1.),room.bar.darkened(.4),1.,false)
-			rect(pt.x-1.,pt.y+2.,2.,1.,room.trim.darkened(.30))
-		# Right-hand tap, approach marker and high-contrast catch window.
-		var catch_pos:Vector2=rail_point(lane,.075)
-		rect(right.x-2.,right.y-15.,4.,12.,room.trim.darkened(.25))
-		rect(right.x-7.,right.y-15.,8.,3.,room.trim)
-		rect(right.x-7.,right.y-12.,2.,4.,room.trim)
-		var marker:Color=CYAN if active else room.trim.darkened(.55)
-		if imminent:marker=CYAN if active else (GOLD if int(game.clock*7.)%2==0 else room.trim.darkened(.5))
-		draw_line(catch_pos+Vector2(-6.,-2.),catch_pos+Vector2(6.,-2.),marker,3.,false)
-		draw_line(right+Vector2(7.,-4.),right+Vector2(7.,face+2.),marker,3.,false)
-		txt(str(lane+1),4,top+12,7,marker)
-		if active:
-			rect(logical.x-4,top+2,3,lane_height-4,CYAN)
-			rect(logical.x-11,top+2,9,2,CYAN)
-			rect(logical.x-11,top+lane_height-4,9,2,CYAN)
-	rect(0,logical.y-15,logical.x,15,Color("#16182b"))
-	rect(0,logical.y-15,logical.x,1,room.trim.darkened(.4))
+		var left:Vector2=Vector2(start,rail_y(lane,1.))
+		var right:Vector2=Vector2(end,rail_y(lane,0.))
+		var face:float=counter_face(lane)
+		var floor_left:Vector2=left+Vector2(-10.,face+7.)
+		var floor_right:Vector2=right+Vector2(10.,face+7.)
+		draw_line(floor_left,floor_right,room.tile,1.,false)
+		for j in range(9):
+			var t:float=float(j)/8.
+			var pt:Vector2=floor_left.lerp(floor_right,t)
+			draw_line(pt,pt+Vector2(-3.+6.*t,4.),room.tile.darkened(.2),1.,false)
+		# Original entrance pockets, color-coded portal and tap base.
+		var y:float=left.y-counter_depth(lane)-11.
+		rect(start-12.,y-2.,13.,15.,Color("#17202e"))
+		rect(start-12.,y-3.,13.,2.,room.detail)
+		rect(start-12.,y-1.,2.,13.,room.trim.darkened(.18))
+		rect(start-2.,y-1.,2.,13.,room.trim.darkened(.35))
+		rect(start-8.,y+3.,5.,7.,room.wall.darkened(.35))
+		# Decorative lane-side supports vary by venue (no commercial signs).
+		var dx:float=minf(logical.x-16.,end+12.)
+		var dy:float=top+lane_height*.24
+		rect(dx-4.,dy-6.,8.,13.,room.wall.darkened(.55))
+		match game.room_index():
+			0:
+				rect(dx-2.,dy-4.,4.,8.,room.detail)
+				rect(dx-3.,dy-5.,6.,2.,room.trim)
+			1:
+				for j in range(3):rect(dx-2.,dy-3.+j*3.,4.,1.,room.detail)
+			2:
+				rect(dx-3.,dy-4.,6.,6.,room.detail.darkened(.25))
+				rect(dx-1.,dy-2.,2.,2.,room.trim)
+				rect(dx-2.,dy+3.,4.,2.,room.detail)
+			3:
+				rect(dx-2.,dy-3.,4.,3.,room.trim)
+				rect(dx-2.,dy+2.,4.,3.,room.detail)
+func draw_counter(room:Dictionary,lane:int):
+	var top:float=lane_top+lane_height*lane
+	var left:=Vector2(lane_start[lane],rail_y(lane,1.))
+	var right:=Vector2(lane_end[lane],rail_y(lane,0.))
+	var depth:float=counter_depth(lane)
+	var face:float=counter_face(lane)
+	var active:bool=lane==game.selected
+	var imminent:bool=false
+	for cup in game.returns:
+		if cup.lane==lane and cup.x<.28:imminent=true
+	var back:=Vector2(4.,-depth)
+	var down:=Vector2(0.,face)
+	# Hand-drawn counter top and deep cabinet, layered over patrons.
+	# Distinct accent colors and inset panels make each room coherent.
+	poly([left+Vector2(-3.,3.),right+Vector2(5.,3.),right+down+Vector2(6.,4.),left+down+Vector2(-3.,4.)],Color("#111525"))
+	poly([left,right,right+back,left+back],room.bar.lightened(.18))
+	poly([left,right,right+down,left+down],room.bar.darkened(.33))
+	poly([right,right+back,right+back+down,right+down],room.bar.darkened(.47))
+	draw_line(left+back,right+back,room.bar.lightened(.44),1.,false)
+	draw_line(left+back*.30,right+back*.30,room.bar.lightened(.29),1.,false)
+	draw_line(left+Vector2(0.,1.),right+Vector2(0.,1.),room.trim.darkened(.18),2.,false)
+	draw_line(left+down,right+down,room.detail.darkened(.20),1.,false)
+	for j in range(8):
+		var a:Vector2=left.lerp(right,float(j+.10)/8.)
+		var b:Vector2=left.lerp(right,float(j+.88)/8.)
+		var d1:=Vector2(0.,3.)
+		var d2:=Vector2(0.,maxf(4.,face-2.))
+		poly([a+d1,b+d1,b+d2,a+d2],room.bar.darkened(.43))
+		draw_line(a+d1,b+d1,room.bar.darkened(.13),1.,false)
+		if game.room_index() in [1,3]:
+			draw_line(a+Vector2(1.,face*.56),b+Vector2(-1.,face*.56),room.detail.darkened(.45),1.,false)
+	# Service tap with an outlined stem, highlighted spout and a bright
+	# catch-zone stripe, readable even at the smallest phone width.
+	var catch_pos:Vector2=rail_point(lane,.075)
+	rect(right.x-1.,right.y-15.,6.,17.,Color("#151a29"))
+	rect(right.x,right.y-14.,3.,14.,room.trim.darkened(.16))
+	rect(right.x-7.,right.y-15.,11.,4.,Color("#151a29"))
+	rect(right.x-6.,right.y-14.,9.,2.,room.trim)
+	rect(right.x-6.,right.y-12.,2.,4.,room.trim)
+	rect(right.x,right.y-18.,3.,4.,room.detail)
+	var marker:Color=CYAN if active else room.trim.darkened(.53)
+	if imminent:marker=CYAN if active else (GOLD if int(game.clock*7.)%2==0 else room.trim.darkened(.5))
+	draw_line(catch_pos+Vector2(-6.,-2.),catch_pos+Vector2(6.,-2.),marker,2.,false)
+	draw_line(right+Vector2(7.,-4.),right+Vector2(7.,face+2.),marker,2.,false)
+	txt(str(lane+1),4,top+12,7,marker)
+	if active:
+		rect(logical.x-5,top+2,3,lane_height-4,CYAN)
+		rect(logical.x-13,top+2,10,2,CYAN)
+		rect(logical.x-13,top+lane_height-4,10,2,CYAN)
 func _draw():
 	if game==null:return
 	prepare_geometry()
 	draw_set_transform(Vector2.ZERO,0.,Vector2(px,px))
 	var room:Dictionary=ROOMS[game.room_index()]
 	scenery(room)
-	for g in game.departing:patron(g,true)
-	for g in game.guests:patron(g)
-	for cup in game.cups:glass(cup.lane,cup.x,false)
-	for cup in game.returns:glass(cup.lane,cup.x,true,cup.tip)
-	for tip in game.tips:
-		var pt:Vector2=rail_point(tip.lane,tip.x)
-		rect(pt.x-3.,pt.y-5.,6.,4.,Color("#a2622c"))
-		rect(pt.x-2.,pt.y-6.,4.,4.,GOLD)
-		rect(pt.x-1.,pt.y-5.,2.,2.,INK)
-	bartender(game.selected)
+	# Back-to-front compositing: each patron is occluded by their own
+	# counter, drinks sit on top, and the bartender is in the near aisle.
+	for lane in range(RetroRushState.LANES):
+		for g in game.departing:
+			if g.lane==lane:patron(g,true)
+		for g in game.guests:
+			if g.lane==lane:patron(g)
+		draw_counter(room,lane)
+		for cup in game.cups:
+			if cup.lane==lane:glass(lane,cup.x,false)
+		for cup in game.returns:
+			if cup.lane==lane:glass(lane,cup.x,true,cup.tip)
+		for tip in game.tips:
+			if tip.lane!=lane:continue
+			var pt:Vector2=rail_point(lane,tip.x)
+			rect(pt.x-4.,pt.y-6.,8.,5.,Color("#81441e"))
+			rect(pt.x-3.,pt.y-7.,6.,5.,GOLD)
+			rect(pt.x-2.,pt.y-6.,3.,2.,INK)
+		if game.selected==lane:bartender(lane)
+	rect(0,logical.y-15,logical.x,15,Color("#16182b"))
+	rect(0,logical.y-15,logical.x,1,room.detail.darkened(.2))
 	var message:String=game.message if game.message_time>0 else ("TIP EXPRESS  •  CATCH ONLY" if game.state=="bonus" else ("HOLD SERVE  •  RELEASE WHEN FULL" if game.fill_required else "TAP SERVE  •  CATCH EMPTY GLASSES"))
 	center(message,logical.y-4.,7,GOLD if game.message_time>0 else INK)
 	if game.state=="between":
