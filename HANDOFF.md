@@ -1,4 +1,9 @@
 # Development handoff
+## 2027-01-01 — v0.4.9 portrait title fit
+- Fixed the title image on tall mobile screens in the integration/google-patrons PR branch. Portrait uses a dedicated proportional hero frame; crops only the empty left side while preserving the subject and full height. Landscape framing and all gameplay/audio remain unchanged.
+- Added portrait safe area, artwork boundary, focal crop and orientation regression assertions. CI builds Android, Web and menu previews.
+- Continuation: review v0.4.9 on Android and Web before merging the integration pull request into main.
+
 ## 2026-12-31 — Consolidation candidate, v0.4.8
 - Canonical repository: PaulViscovich/Bartender-Mayhem, stable branch `main`. Previous v0.4.7 base: 4602ab3d3e7d423151bba06335b0ea1c71ed7f34.
 - Legacy Google prototype: PaulViscovich/Last-Call at bf227c2b0fd3b8fe66d14ec2d1603aa50284d287. Keep intact as a backup. It is a separate React/Three.js/Vite application, not a mergeable revision of the Godot game.

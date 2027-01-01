@@ -1,4 +1,4 @@
-# Last Call: Bartender Mayhem · v0.4.8
+# Last Call: Bartender Mayhem · v0.4.9
 PAVSoftworks original fast-paced cocktail-service arcade game for Android and web, built in Godot 4.8.
 
 ## Eight venues, each with a distinct original soundtrack
@@ -19,7 +19,7 @@ A separate original retro-action mode, with four angled serving counters in pers
 
 ## Audio and controls
 Original 48 kHz stereo instrumental music for every venue and the menu, stereo bar ambience and venue-specific serving effects. Separate saved music, effects and ambience settings, plus an in-game mute and pause button. Music loops during each shift.
-Tap a station, then match the requested drink; keyboard 1–3, Q/W/E/R. Correct service builds combo tips; three missed customers end a shift. Practice has unlimited time and no strikes. Responsive safe-area layout and full-width counter support portrait and landscape.
+Tap a station, then match the requested drink; keyboard 1–3, Q/W/E/R. Correct service builds combo tips; three missed customers end a shift. Practice has unlimited time and no strikes. Responsive safe-area layout and full-width counter support portrait and landscape. The portrait title image is separately framed to preserve the bartender, shaker and cocktails without stretching or hiding them behind the menu.
 
 ## One project, multiple coding assistants
 

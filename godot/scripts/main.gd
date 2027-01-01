@@ -7,6 +7,7 @@ const AMBER=Color("#ffca79")
 const BG=Color("#08111b")
 const PANEL=Color("#111e2a")
 const BORDER=Color("#344d60")
+const TITLE_ART=preload("res://assets/title.webp")
 var shift=ShiftState.new()
 var world:SubViewportContainer
 var view:SubViewport
@@ -33,6 +34,7 @@ var overlay:Control
 var modal_box:Panel
 var modal_content:VBoxContainer
 var menu_image:TextureRect
+var menu_portrait_art:AtlasTexture
 var menu_panel:ColorRect
 var menu_brand:Label
 var menu_title:Label
@@ -241,7 +243,8 @@ func build_hud():
 	game_hud.add_child(toast)
 func build_menu():
 	menu=Control.new();menu.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(menu)
-	menu_image=TextureRect.new();menu_image.texture=preload("res://assets/title.webp");menu_image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;menu_image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED;menu_image.mouse_filter=Control.MOUSE_FILTER_IGNORE;menu.add_child(menu_image)
+	menu_portrait_art=AtlasTexture.new();menu_portrait_art.atlas=TITLE_ART;menu_portrait_art.filter_clip=true
+	menu_image=TextureRect.new();menu_image.texture=TITLE_ART;menu_image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;menu_image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED;menu_image.mouse_filter=Control.MOUSE_FILTER_IGNORE;menu.add_child(menu_image)
 	menu_panel=ColorRect.new();menu_panel.color=Color("#061019e9");menu_panel.mouse_filter=Control.MOUSE_FILTER_IGNORE;menu.add_child(menu_panel)
 	menu_brand=text_label("PAVSOFTWORKS  /  ARCADE",18,CYAN);menu.add_child(menu_brand)
 	menu_title=text_label("LAST CALL!",86,INK);menu_title.add_theme_color_override("font_shadow_color",Color("#000000b0"));menu_title.add_theme_constant_override("shadow_offset_y",5);menu.add_child(menu_title)
@@ -542,7 +545,6 @@ func layout_menu(area:Rect2,portrait:bool,u:float):
 	var h:float=area.size.y
 	var sl:float=area.position.x
 	var st:float=area.position.y
-	place(menu_image,sl,st,w,h)
 	var mw:float=w if portrait else minf(w*.56,690.0*u)
 	var scale:float=minf(u,h/580.0)
 	scale=maxf(scale,.4)
@@ -583,6 +585,23 @@ func layout_menu(area:Rect2,portrait:bool,u:float):
 	var panel_top:float=st
 	if portrait:
 		panel_top=st+maxf(0,minf(h*.44,h-content_h-2*margin))
+	# Portrait art is independent of the full-screen menu background. Crop only
+	# the unoccupied left side of the original composition to frame the person,
+	# shaker and cocktails; preserve the complete vertical image and its aspect.
+	if portrait:
+		var hero_h:float=panel_top-st
+		var art_size:Vector2=TITLE_ART.get_size()
+		var crop_w:float=clampf(art_size.y*w/maxf(hero_h,1.0),art_size.x*.60,art_size.x)
+		menu_portrait_art.region=Rect2(art_size.x-crop_w,0,crop_w,art_size.y)
+		menu_image.texture=menu_portrait_art
+		menu_image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		place(menu_image,sl,st,w,hero_h)
+		menu_image.visible=hero_h>=1
+	else:
+		menu_image.texture=TITLE_ART
+		menu_image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		place(menu_image,sl,st,w,h)
+		menu_image.show()
 	var panel_h:float=st+h-panel_top
 	place(menu_panel,sl,panel_top,mw,panel_h)
 	var cx:float=sl+margin
@@ -598,7 +617,7 @@ func layout_menu(area:Rect2,portrait:bool,u:float):
 	place(menu_best,cx,cy,cw,heights[9])
 func test_menu_layouts():
 	# Actual shared controls are checked at narrow, tall, wide and tablet ratios.
-	var dimensions:Array[Vector2]=[Vector2(720,1280),Vector2(720,1600),Vector2(900,1200),Vector2(1280,720),Vector2(1498,894),Vector2(1600,720),Vector2(1024,768),Vector2(640,360),Vector2(360,640)]
+	var dimensions:Array[Vector2]=[Vector2(720,1280),Vector2(720,1600),Vector2(709,1266),Vector2(1080,1920),Vector2(900,1200),Vector2(1280,720),Vector2(1498,894),Vector2(1600,720),Vector2(1024,768),Vector2(640,360),Vector2(360,640)]
 	for sz in dimensions:
 		for simulate_safe in [false,true]:
 			var ins:Vector4=Vector4(0,0,0,0)
@@ -612,6 +631,16 @@ func test_menu_layouts():
 				assert(c.size.x+.5>=c.get_combined_minimum_size().x,"Menu text width at "+str(sz)+": "+c.text)
 				assert(area.encloses(c.get_rect()),"Menu safe-area bounds at "+str(sz)+": "+c.text)
 				if i>0:assert(rows[i-1].get_rect().end.y<=c.position.y+.1,"Menu row overlap at "+str(sz)+": "+c.text)
+			assert(area.encloses(menu_image.get_rect()),"Menu art outside safe area")
+			if area.size.y>area.size.x:
+				assert(menu_image.get_rect().end.y<=menu_panel.position.y+.1,"Portrait hero overlaps menu")
+				assert(menu_image.texture==menu_portrait_art and menu_image.stretch_mode==TextureRect.STRETCH_KEEP_ASPECT_CENTERED)
+				var region:Rect2=menu_portrait_art.region
+				var art_size:Vector2=TITLE_ART.get_size()
+				assert(region.position.x<=art_size.x*.4+.01 and is_zero_approx(region.position.y),"Portrait bartender/shaker cropped")
+				assert(is_equal_approx(region.end.x,art_size.x) and is_equal_approx(region.size.y,art_size.y),"Portrait artwork must retain subject and vertical detail")
+			else:
+				assert(menu_image.texture==TITLE_ART and menu_image.stretch_mode==TextureRect.STRETCH_KEEP_ASPECT_COVERED)
 			assert(area.encloses(menu_settings.get_rect()))
 			assert(menu_help.get_rect().end.x<=menu_settings.position.x)
 			print("PASS menu layout: ",sz," safe=",simulate_safe)
