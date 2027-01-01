@@ -1320,7 +1320,7 @@ func test_modern_lanes():
 	var r:ModernLaneState=modern.game
 	var b:ModernLaneBoard=modern.board
 	assert(r.guests.size()==4 and b.room.rails.size()==4 and is_instance_valid(b.room.bartender_rig))
-	for sz in [Vector2(360,640),Vector2(720,1280),Vector2(640,360),Vector2(1280,720),Vector2(1536,709)]:
+	for sz in [Vector2(360,640),Vector2(720,1280),Vector2(640,360),Vector2(1280,720),Vector2(1536,709),Vector2(1920,720)]:
 		var area:=Rect2(8,30,sz.x-16,sz.y-50)
 		modern.layout_in(area,sz)
 		assert(area.encloses(modern.board.get_rect()) and area.encloses(modern.footer.get_rect()))
@@ -1330,6 +1330,12 @@ func test_modern_lanes():
 			var clip:=Rect2(Vector2.ZERO,b.size).grow(3.)
 			for x in [0.,1.]:
 				assert(clip.has_point(b.screen_point(lane,x)),"Modern rail clipped: "+str(sz)+" lane "+str(lane)+" x "+str(x)+" p "+str(b.screen_point(lane,x))+" board "+str(b.size))
+				# Character bounds, not just the countertop, must stay in
+				# view even on ultrawide phones. Check both guest and player.
+				for base in [b.room.guest_point(lane,x),b.room.bartender_point(lane,x)]:
+					for corner in [Vector3(-.35,0.,0.),Vector3(.35,2.,0.)]:
+						var projected:Vector2=b.room.camera.unproject_position(base+corner)*b.size/Vector2(b.scene_view.size)
+						assert(clip.has_point(projected),"Modern character clipped "+str(sz)+" "+str(projected))
 		assert(modern.pour_button.position.x>modern.footer.size.x*.5)
 	layout()
 	for lane in range(4):

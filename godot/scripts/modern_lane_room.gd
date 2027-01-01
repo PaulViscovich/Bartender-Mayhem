@@ -31,7 +31,7 @@ var roof_decor:Node3D
 func lane_z(lane:int)->float:return (float(lane)-1.5)*LANE_GAP
 func rail_x(x:float)->float:return bar_width*(.5-x)
 func rail_point(lane:int,x:float)->Vector3:return Vector3(rail_x(x),BAR_HEIGHT+.035,lane_z(lane))
-func guest_point(lane:int,x:float)->Vector3:return Vector3(rail_x(x),0.,lane_z(lane)-.96)
+func guest_point(lane:int,x:float)->Vector3:return Vector3(rail_x(x),0.,lane_z(lane)+.91)
 func bartender_point(lane:int,x:float)->Vector3:return Vector3(rail_x(x)+.30,0.,lane_z(lane)+.89)
 func counter_color(index:int)->Color:
 	return [Color("#8a522e"),Color("#4e3020"),Color("#c33749"),Color("#c5a05f"),Color("#353b40"),Color("#252a43"),Color("#536f86"),Color("#9b643a")][index]
@@ -46,28 +46,28 @@ func set_venue(index:int):
 	var v:Dictionary=ShiftState.VENUES[index]
 	accent=v.accent
 	key_light.rotation_degrees=Vector3(-58,-18,0)
-	key_light.light_color=v.light;key_light.light_energy=1.26
+	key_light.light_color=v.light;key_light.light_energy=.78
 	key_light.directional_shadow_max_distance=45.
-	fill_light.light_color=Color("#c5ddf6");fill_light.light_energy=.55
+	fill_light.light_color=Color("#c5ddf6");fill_light.light_energy=.25
 	ambient.environment.background_color=v.wall.darkened(.58)
 	ambient.environment.ambient_light_color=Color("#d9e5ed")
-	ambient.environment.ambient_light_energy=.72
+	ambient.environment.ambient_light_energy=.44
 	var dark:=material(v.wall.darkened(.42),.78)
 	var brass:=material(Color("#c49a65") if index in [0,1,3,7] else Color("#c3d0de"),.25,.72)
 	var trim:=material(counter_color(index).darkened(.33),.45,.18)
 	var wood:=ShaderMaterial.new();wood.shader=preload("res://scripts/walnut.gdshader")
-	wood.set_shader_parameter("base_color",counter_color(index))
+	wood.set_shader_parameter("base_color",counter_color(index).darkened(.22))
 	var top:=ShaderMaterial.new();top.shader=preload("res://scripts/polished_top.gdshader")
-	top.set_shader_parameter("base_color",Color("#dbe0d9") if index==2 else (Color("#293941") if index in [4,5,6] else counter_color(index).lightened(.24)))
-	top.set_shader_parameter("sheen",.29)
+	top.set_shader_parameter("base_color",Color("#777f7b") if index==2 else (Color("#172630") if index in [4,5,6] else counter_color(index).darkened(.45)))
+	top.set_shader_parameter("sheen",.45)
 	floor_surface=ShaderMaterial.new();floor_surface.shader=preload("res://scripts/modern_floor.gdshader")
-	floor_surface.set_shader_parameter("floor_color",v.floor.lightened(.1))
-	floor_surface.set_shader_parameter("tile_width",.82 if index in [0,1,3,7] else 1.1)
-	floor_surface.set_shader_parameter("tile_depth",.36 if index in [0,1,3,7] else 1.1)
+	floor_surface.set_shader_parameter("floor_color",v.floor.darkened(.27))
+	floor_surface.set_shader_parameter("tile_width",2.8 if index in [0,1,3,7] else 1.1)
+	floor_surface.set_shader_parameter("tile_depth",.55 if index in [0,1,3,7] else 1.1)
 	floor_surface.set_shader_parameter("checker",1. if index==2 else 0.)
 	floor_surface.set_shader_parameter("stone",1. if index in [2,4,5,6] else 0.)
 	floor_group=Node3D.new();architecture.add_child(floor_group)
-	mesh_box(floor_group,Vector3(0,-.16,0),Vector3(15.,.30,14.5),floor_surface)
+	mesh_box(floor_group,Vector3(0,-.16,0),Vector3(15.,.30,19.2),floor_surface)
 	# Original photographic architecture on a true rear wall; modeled
 	# plinth, wall frame, shelf lights, entrances and four independent bars.
 	texture_wall(index)
@@ -83,7 +83,7 @@ func set_venue(index:int):
 		mesh_box(venue_decor,Vector3(x,1.6,-6.86),Vector3(.12,3.2,.24),trim)
 		cylinder(roof_decor,Vector3(x,2.65,-6.55),.19,.19,.17,brass,20)
 		ball(roof_decor,Vector3(x,2.49,-6.55),Vector3(.26,.19,.26),lit(v.light,.85))
-		var lamp:=OmniLight3D.new();lamp.position=Vector3(x,2.35,-6.28);lamp.light_color=v.light;lamp.light_energy=.48;lamp.omni_range=5.;roof_decor.add_child(lamp)
+		var lamp:=OmniLight3D.new();lamp.position=Vector3(x,2.35,-6.28);lamp.light_color=v.light;lamp.light_energy=.22;lamp.omni_range=5.;roof_decor.add_child(lamp)
 	side_wall=Node3D.new();architecture.add_child(side_wall)
 	for side in [-1,1]:
 		mesh_box(side_wall,Vector3(side*7.43,.19,0),Vector3(.15,.38,14.1),trim)
@@ -131,7 +131,7 @@ func set_venue(index:int):
 	var player_shadow:=MeshInstance3D.new();var plane:=PlaneMesh.new();plane.size=Vector2(1.03,.85)
 	player_shadow.mesh=plane;player_shadow.material_override=shadow_mat;player_shadow.position.y=.035;bartender.add_child(player_shadow)
 	bartender_rig=PatronRig.new();bartender_rig.name="BartenderRig"
-	bartender_rig.setup(load("res://assets/realistic/patron_7_0.webp"),1.94,7,0,909)
+	bartender_rig.setup(load("res://assets/realistic/patron_7_0.webp"),2.17,7,0,909)
 	bartender_rig.set_shadow_casting(quality);bartender.add_child(bartender_rig)
 	var marker:=MeshInstance3D.new();var ring:=TorusMesh.new();ring.inner_radius=.48;ring.outer_radius=.57;ring.rings=24;ring.ring_segments=8
 	marker.mesh=ring;marker.material_override=lit(Color("#55f0d3"),.95);marker.position.y=.04;bartender.add_child(marker)
@@ -146,15 +146,15 @@ func frame_camera(s:Vector2):
 	var aspect:float=s.x/s.y
 	# Preserve the four equal, parallel islands across tall and wide
 	# displays. The orthographic angle keeps the far lanes readable.
-	var pitch:float=deg_to_rad(54. if aspect<1. else 51.)
-	camera_yaw=deg_to_rad(-7. if aspect<1. else -10.)
-	camera.size=13.1 if aspect<1. else 12.75+maxf(0.,aspect-1.7)*.45
-	var target:=Vector3(0,.77,-.56)
+	var pitch:float=deg_to_rad(49. if aspect<1. else 46.)
+	camera_yaw=deg_to_rad(-7. if aspect<1. else -clampf(22./aspect,5.5,11.))
+	camera.size=12.9 if aspect<1. else 13.6+maxf(0.,aspect-2.)*.50
+	var target:=Vector3(0,.77,-.56 if aspect<1. else -.12)
 	camera.position=target+Vector3(sin(camera_yaw)*cos(pitch),sin(pitch),cos(camera_yaw)*cos(pitch))*36.
 	camera.look_at(target)
 	var span:float=camera.size*aspect
 	# Leave space for the entrance and bartender even at narrow widths.
-	bar_width=maxf(4.4,span*.87-2.1-absf(sin(camera_yaw))*10.)
+	bar_width=maxf(4.7,span*.87-(1.25 if aspect<1. else 2.1)-absf(sin(camera_yaw))*9.)
 	var xs:float=bar_width/RAIL_BASE
 	for lane in range(rails.size()):
 		rails[lane].scale.x=xs
@@ -184,18 +184,18 @@ func clear_lane_actors():
 func new_cup(parent:Node3D,empty:bool)->Node3D:
 	var cup:=Node3D.new();parent.add_child(cup)
 	# Tall glass with a real rim and an identifiable filled/empty body.
-	var rim:=material(Color("#cdf5ff"),.22,.28)
+	var rim:=material(Color("#a7c7d5"),.36,.25)
 	var shell:=material(Color(.65,.87,.96,.27),.19)
 	shell.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 	cylinder(cup,Vector3(0,.17,0),.145,.111,.34,shell,24)
 	cylinder(cup,Vector3(0,.336,0),.148,.148,.024,rim,24)
 	cylinder(cup,Vector3(0,.025,0),.113,.113,.045,rim,24)
 	if not empty:
-		var liquid:=lit(Color("#ecb544"),.24)
+		var liquid:=lit(Color("#c88c27"),.20)
 		cylinder(cup,Vector3(0,.153,0),.123,.096,.255,liquid,24)
 		cylinder(cup,Vector3(0,.286,0),.128,.124,.026,material(Color("#fff3c9"),.45),24)
 	else:
-		var glow:=lit(Color("#8bdfea"),.45)
+		var glow:=lit(Color("#50cce4"),.40)
 		cylinder(cup,Vector3(0,.053,0),.109,.109,.018,glow,24)
 	return cup
 func update_pool(pool:Array[Node3D],data:Array[Dictionary],kind:int):
@@ -204,7 +204,9 @@ func update_pool(pool:Array[Node3D],data:Array[Dictionary],kind:int):
 			var tip:=Node3D.new();customers.add_child(tip)
 			cylinder(tip,Vector3(0,.035,0),.14,.14,.07,lit(Color("#f6cc68"),.4),20)
 			pool.append(tip)
-		else:pool.append(new_cup(customers,kind==1))
+		else:
+			var glass_node:=new_cup(customers,kind==1)
+			glass_node.scale=Vector3.ONE*1.22;pool.append(glass_node)
 	for i in range(pool.size()):
 		var obj:Node3D=pool[i]
 		obj.visible=i<data.size()
@@ -218,12 +220,12 @@ func update_guests(game_state:RetroRushState,dt:float):
 		live[id]=true
 		if not actors.has(id):actors[id]=make_patron({"id":id,"patron":g.kind})
 		var person:Node3D=actors[id]
-		person.scale=Vector3.ONE*.79
+		person.scale=Vector3.ONE*.96
 		var prior:Vector3=person.position
 		person.position=guest_point(g.lane,g.x)
 		var leaving:bool=not g.has("phase")
 		var phase:String=g.get("phase","leave")
-		var desired:float=-1.02 if leaving or phase=="push" else 1.03
+		var desired:float=-.48 if leaving or phase=="push" else .48
 		if phase=="drink":desired=.18
 		person.rotation.y=lerp_angle(person.rotation.y,desired,1.-exp(-maxf(.04,dt)*12.))
 		var rig:PatronRig=person.get_node("RenderedPatron")
@@ -261,7 +263,7 @@ func sync_lanes(game_state:ModernLaneState,dt:float):
 	if player_lane<0 or dt<=0.:bartender.position=target
 	else:bartender.position=bartender.position.lerp(target,1.-exp(-dt*24.))
 	var moving:bool=bartender.position.distance_to(target)>.07 or game_state.walk_dir!=0
-	var yaw:float=-1.05 if game_state.walk_dir==1 else (1.05 if game_state.walk_dir==-1 else -1.05)
+	var yaw:float=-.55 if game_state.walk_dir==1 else (.50 if game_state.walk_dir==-1 else -.55)
 	bartender.rotation.y=lerp_angle(bartender.rotation.y,yaw,1.-exp(-maxf(.04,dt)*14.))
 	var pouring:bool=game_state.pouring or serve_anim>0.
 	bartender_rig.animate(dt,moving,1.,"serve" if pouring else "",.19 if game_state.pouring else .28)

@@ -13,9 +13,9 @@ void fragment(){
  vec2 cell=floor(p);
  vec2 local=fract(p);
  float seam=smoothstep(.004,.022,min(min(local.x,1.-local.x),min(local.y,1.-local.y)));
- float grain=sin(wp.x*7.+sin(wp.z*4.)+wp.z*147.)*.045;
- vec3 c=floor_color.rgb*(.78+.29*hash(cell)+grain*(1.-stone));
+ float grain=sin(wp.x*4.+sin(wp.z*4.)+wp.z*55.)*.023;
+ vec3 c=floor_color.rgb*(.88+.13*hash(cell)+grain*(1.-stone));
  c=mix(c,mix(vec3(.67,.70,.69),vec3(.042,.055,.063),mod(cell.x+cell.y,2.0)),checker);
- ALBEDO=c*mix(.35,1.,seam);
- ROUGHNESS=mix(.53,.77,stone);SPECULAR=.35;
+ ALBEDO=c*mix(.54,1.,seam);
+ ROUGHNESS=mix(.68,.79,stone);SPECULAR=.35;
 }
