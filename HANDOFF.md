@@ -1,4 +1,9 @@
 # Development handoff
+## 2027-01-01 — v0.4.11 Google UI sync
+- Reviewed Google companion Last-Call at d7bf367178b784c9bda2e6912a242169f10f785b. Its Godot UI patch is based on v0.4.8; applied a three-way merge to canonical v0.4.10, preserving the v0.4.9 portrait framing and v0.4.10 Easy Instant Serve.
+- Added direct projected station and floating order bubble touch/click, matching recipe highlight, urgent-order focus, concise menu labels, grouped OG controls and live pour meter below the label. Skinned rig, shader and lounge match the existing implementation except trailing whitespace; retained them. No separate Vite/React/Three.js game copied.
+- Added actual viewport input, highlight and focus assertions plus OG group bounds/fill meter checks. Android/Web share this code. Continue on integration/google-patrons and review physical-device behavior before merging main.
+
 ## 2027-01-01 — v0.4.10 OG Instant Serve
 - Instant Serve uses the normal press action (single deliberate tap) and explicitly enables touch-to-mouse input. Relaxed/Easy Instant Serve returns the bartender to the tap if walking/away; Hold to Fill and stricter difficulties retain the original tap requirement.
 - Tests now route real synthetic touch/mouse events through the viewport and verify Easy/no-fill one-shot behavior, scoring a customer, auto-return from walking, and hold/release.

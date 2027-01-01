@@ -20,6 +20,9 @@ var down_button:Button
 var pour_button:Button
 var left_button:Button
 var right_button:Button
+var lane_group:Panel
+var walk_group:Panel
+var pour_fill:ColorRect
 var best_label:Label
 var suspended:bool=false
 var high_score:int=0
@@ -38,15 +41,19 @@ func new_label(value:String,c:Color)->Label:
 	var l:=Label.new()
 	l.text=value;l.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;l.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;l.add_theme_color_override("font_color",c);l.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	return l
-func new_button(value:String,action:Callable,primary:bool=false)->Button:
+func new_button(value:String,action:Callable,primary:bool=false,warm:bool=false)->Button:
 	var b:=Button.new()
 	b.text=value;b.focus_mode=Control.FOCUS_NONE
-	b.add_theme_stylebox_override("normal",style(AQUA if primary else Color("#24304a"),AQUA if primary else Color("#49728a")))
-	b.add_theme_stylebox_override("hover",style(Color("#a1f4d8") if primary else Color("#365273"),AQUA))
-	b.add_theme_stylebox_override("pressed",style(Color("#299d88") if primary else Color("#1d3851"),AQUA))
-	b.add_theme_color_override("font_color",Color("#122929") if primary else INK)
-	b.add_theme_color_override("font_hover_color",Color("#122929") if primary else AQUA)
-	b.add_theme_color_override("font_pressed_color",Color("#122929") if primary else INK)
+	var norm_bg:Color=Color("#1c4440") if primary else (Color("#2c2838") if warm else Color("#212b46"))
+	var norm_edge:Color=AQUA if primary else (Color("#786544") if warm else Color("#3f5478"))
+	var hover_bg:Color=Color("#255b55") if primary else (Color("#3d3544") if warm else Color("#2d3e60"))
+	var press_bg:Color=Color("#27685f") if primary else (Color("#4a3a25") if warm else Color("#1d3851"))
+	b.add_theme_stylebox_override("normal",style(norm_bg,norm_edge))
+	b.add_theme_stylebox_override("hover",style(hover_bg,GOLD if warm else AQUA))
+	b.add_theme_stylebox_override("pressed",style(press_bg,GOLD if warm else AQUA))
+	b.add_theme_color_override("font_color",INK)
+	b.add_theme_color_override("font_hover_color",GOLD if warm else AQUA)
+	b.add_theme_color_override("font_pressed_color",INK)
 	b.pressed.connect(action)
 	return b
 func _ready():
@@ -62,15 +69,17 @@ func _ready():
 	pause_button=new_button("II",func():pause_requested.emit());header.add_child(pause_button)
 	board=RetroBoard.new();board.game=game;add_child(board)
 	board.lane_tapped.connect(select)
+	lane_group=Panel.new();lane_group.mouse_filter=Control.MOUSE_FILTER_IGNORE;lane_group.add_theme_stylebox_override("panel",style(Color("#171f35"),Color("#2e3e5c")));footer.add_child(lane_group)
+	walk_group=Panel.new();walk_group.mouse_filter=Control.MOUSE_FILTER_IGNORE;walk_group.add_theme_stylebox_override("panel",style(Color("#1e1c2b"),Color("#524735")));footer.add_child(walk_group)
 	up_button=new_button("▲  UP",func():move(-1));footer.add_child(up_button)
 	down_button=new_button("▼  DOWN",func():move(1));footer.add_child(down_button)
-	left_button=new_button("◀  WALK",func():pass);footer.add_child(left_button)
-	right_button=new_button("TAP  ▶",func():pass);footer.add_child(right_button)
+	left_button=new_button("◀  WALK",func():pass,false,true);footer.add_child(left_button)
+	right_button=new_button("TAP  ▶",func():pass,false,true);footer.add_child(right_button)
 	left_button.button_down.connect(func():walk(1));left_button.button_up.connect(func():stop_walk(1))
 	right_button.button_down.connect(func():walk(-1));right_button.button_up.connect(func():stop_walk(-1))
-	pour_button=new_button("HOLD TO POUR",instant_serve_pressed,true);footer.add_child(pour_button)
-	# Instant Serve uses the normal BaseButton press action just like the
-	# other mobile controls. Hold-to-fill exclusively uses down/up.
+	pour_button=new_button("HOLD TO POUR",instant_serve_pressed,true);pour_button.clip_contents=true;footer.add_child(pour_button)
+	pour_fill=ColorRect.new();pour_fill.mouse_filter=Control.MOUSE_FILTER_IGNORE;pour_fill.color=GOLD;pour_fill.visible=false;pour_button.add_child(pour_fill)
+	# Preserve the v0.4.10 one-tap action and Hold-to-Fill down/up path.
 	pour_button.button_down.connect(hold_pour_start)
 	pour_button.button_up.connect(hold_pour_release)
 	hide()
@@ -111,20 +120,37 @@ func layout_in(area:Rect2,whole:Vector2):
 		for i in range(5):
 			var l:Label=[title_label,score_label,wave_label,life_label,best_label][i]
 			l.show();fit(l,19.*u,col);at(l,Rect2(pad+i*col,0,col,hh))
-	var buttons:Array[Button]=[up_button,down_button,left_button,right_button]
+	var grp_gap:float=maxf(pad*1.75,10.*u)
+	var inner_gap:float=maxf(4.,pad*.75)
+	var inset:float=maxf(3.,4.*u)
 	if portrait:
-		var cw:float=(w-5*pad)/4.
+		var cw:float=(w-2*pad-2*inner_gap-grp_gap)/4.
 		var rh:float=(fh-3*pad)*.5
-		for i in range(4):
-			fit(buttons[i],19*u,cw);at(buttons[i],Rect2(pad+i*(cw+pad),pad,cw,rh))
+		var g1_x:float=pad
+		var g2_x:float=g1_x+2*cw+inner_gap+grp_gap
+		at(lane_group,Rect2(g1_x-inset*.5,pad-inset*.5,2*cw+inner_gap+inset,rh+inset))
+		at(walk_group,Rect2(g2_x-inset*.5,pad-inset*.5,2*cw+inner_gap+inset,rh+inset))
+		fit(up_button,19*u,cw);at(up_button,Rect2(g1_x,pad,cw,rh))
+		fit(down_button,19*u,cw);at(down_button,Rect2(g1_x+cw+inner_gap,pad,cw,rh))
+		fit(left_button,19*u,cw);at(left_button,Rect2(g2_x,pad,cw,rh))
+		fit(right_button,19*u,cw);at(right_button,Rect2(g2_x+cw+inner_gap,pad,cw,rh))
 		fit(pour_button,22*u,w-2*pad);at(pour_button,Rect2(pad,pad*2+rh,w-2*pad,rh))
 	else:
-		var usable:float=w-6*pad
-		var cw:float=usable*.1575
+		var usable:float=w-2*pad-2*inner_gap-2*grp_gap
+		var cw:float=usable*.152
 		var pw:float=usable-4*cw
-		for i in range(4):
-			fit(buttons[i],20*u,cw);at(buttons[i],Rect2(pad+i*(cw+pad),pad,cw,fh-2*pad))
-		fit(pour_button,22*u,pw);at(pour_button,Rect2(5*pad+4*cw,pad,pw,fh-2*pad))
+		var bh:float=fh-2*pad
+		var g1_x:float=pad
+		var g2_x:float=g1_x+2*cw+inner_gap+grp_gap
+		var p_x:float=g2_x+2*cw+inner_gap+grp_gap
+		at(lane_group,Rect2(g1_x-inset*.5,pad-inset*.5,2*cw+inner_gap+inset,bh+inset))
+		at(walk_group,Rect2(g2_x-inset*.5,pad-inset*.5,2*cw+inner_gap+inset,bh+inset))
+		fit(up_button,20*u,cw);at(up_button,Rect2(g1_x,pad,cw,bh))
+		fit(down_button,20*u,cw);at(down_button,Rect2(g1_x+cw+inner_gap,pad,cw,bh))
+		fit(left_button,20*u,cw);at(left_button,Rect2(g2_x,pad,cw,bh))
+		fit(right_button,20*u,cw);at(right_button,Rect2(g2_x+cw+inner_gap,pad,cw,bh))
+		fit(pour_button,22*u,pw);at(pour_button,Rect2(p_x,pad,pw,bh))
+	update_pour_fill()
 	board.queue_redraw()
 func start_run(best:int):
 	game.reset();high_score=best;active=true;suspended=false;show();refresh()
@@ -169,6 +195,21 @@ func consume_events():
 	game.events.clear()
 	if lost:
 		suspended=true;game_ended.emit(game.score)
+func update_pour_fill():
+	if not is_instance_valid(pour_fill):return
+	var active_fill:bool=game.fill_required and game.pouring
+	pour_fill.visible=active_fill
+	if active_fill:
+		var ready:bool=game.fill>=.999
+		# Keep progress below the button text, not over it.
+		var inset:float=5.
+		var meter_h:float=clampf(pour_button.size.y*.095,3.,7.)
+		pour_fill.position=Vector2(inset,pour_button.size.y-meter_h-inset)
+		pour_fill.size=Vector2(maxf(0.,pour_button.size.x-2*inset)*clampf(game.fill,0.,1.),meter_h)
+		pour_fill.color=AQUA if ready else GOLD
+	var sb:StyleBoxFlat=pour_button.get_theme_stylebox("normal")
+	if sb:
+		sb.border_color=AQUA if (not active_fill or game.fill>=.999) else GOLD
 func refresh():
 	score_label.text="SCORE  %06d"%game.score
 	life_label.text="LIVES  "+str(game.lives())
@@ -176,6 +217,7 @@ func refresh():
 	pour_button.text=("RELEASE TO SERVE" if game.pouring and game.fill>=.999 else ("FILLING  %d%%"%int(game.fill*100) if game.pouring else "HOLD TO POUR")) if game.fill_required else "TAP TO SERVE"
 	wave_label.text="BONUS" if game.state in ["bonus","bonus_clear"] else "STAGE  "+str(game.wave)
 	best_label.text="BEST  %06d"%maxi(high_score,game.score)
+	update_pour_fill()
 	board.queue_redraw()
 func _process(delta:float):
 	if not active or suspended or simulate:return

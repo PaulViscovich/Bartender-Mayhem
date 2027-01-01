@@ -97,7 +97,7 @@ var bg_rect:ColorRect
 func _ready():
 	_load_save()
 	bg_rect=ColorRect.new();bg_rect.color=BG;bg_rect.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(bg_rect)
-	world=SubViewportContainer.new();world.stretch=true;world.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(world)
+	world=SubViewportContainer.new();world.stretch=true;world.mouse_filter=Control.MOUSE_FILTER_STOP;world.gui_input.connect(_on_world_input);add_child(world)
 	view=SubViewport.new();view.own_world_3d=true;view.render_target_update_mode=SubViewport.UPDATE_ALWAYS;view.msaa_3d=Viewport.MSAA_2X if high_detail else Viewport.MSAA_DISABLED
 	world.add_child(view)
 	lounge=LoungeScene.new();view.add_child(lounge)
@@ -219,7 +219,7 @@ func build_hud():
 		meter.add_theme_stylebox_override("background",meter_style(Color("#273747")))
 		meter.add_theme_stylebox_override("fill",meter_style(CYAN))
 		b.add_child(meter);station_pointers.append(meter)
-		var tag=Panel.new();tag.mouse_filter=Control.MOUSE_FILTER_IGNORE;tag.add_theme_stylebox_override("panel",style(Color("#07131ef5"),BORDER,10));game_hud.add_child(tag)
+		var tag=Panel.new();tag.mouse_filter=Control.MOUSE_FILTER_STOP;tag.gui_input.connect(_on_bubble_input.bind(i));tag.add_theme_stylebox_override("panel",style(Color("#07131ef5"),BORDER,10));game_hud.add_child(tag)
 		var txt=text_label("",18,INK,HORIZONTAL_ALIGNMENT_CENTER);tag.add_child(txt)
 		var p=ProgressBar.new();p.max_value=1;p.show_percentage=false;p.mouse_filter=Control.MOUSE_FILTER_IGNORE;p.add_theme_stylebox_override("background",meter_style(Color("#314458"),3));p.add_theme_stylebox_override("fill",meter_style(CYAN,3));tag.add_child(p)
 		drink_bubbles.append(tag);bubble_texts.append(txt);bubble_meters.append(p)
@@ -250,10 +250,10 @@ func build_menu():
 	menu_title=text_label("LAST CALL!",86,INK);menu_title.add_theme_color_override("font_shadow_color",Color("#000000b0"));menu_title.add_theme_constant_override("shadow_offset_y",5);menu.add_child(menu_title)
 	menu_sub=text_label("BARTENDER MAYHEM",29,CYAN);menu.add_child(menu_sub)
 	menu_pitch=text_label("Three stations. One bartender.\nZero room for mistakes.",20,INK);menu.add_child(menu_pitch)
-	menu_actions.append(button("CAREER  ·  Work the city’s bars",show_venues.bind("career"),true))
-	menu_actions.append(button("ENDLESS RUSH  ·  High-score challenge",show_venues.bind("endless")))
-	menu_actions.append(button("PRACTICE  ·  Learn behind the bar",show_venues.bind("practice")))
-	var og=button("OG ARCADE  ·  Play & options",show_og_options)
+	menu_actions.append(button("CAREER SHIFT",show_venues.bind("career"),true))
+	menu_actions.append(button("ENDLESS RUSH",show_venues.bind("endless")))
+	menu_actions.append(button("PRACTICE",show_venues.bind("practice")))
+	var og=button("OG ARCADE",show_og_options)
 	og.add_theme_stylebox_override("normal",style(Color("#261d32"),AMBER.darkened(.25)))
 	og.add_theme_stylebox_override("hover",style(Color("#3f2947"),AMBER))
 	og.add_theme_color_override("font_color",AMBER)
@@ -468,7 +468,7 @@ func layout_hud(area:Rect2,portrait:bool,u:float):
 		station_order_h=maxf(station_order_h,hud_label_height(station_orders[i],27*q))
 	for i in range(4):
 		fit_hud_font(drink_titles[i],22*q,rw-2*pad)
-		fit_hud_font(drink_notes[i],16*q,rw-2*pad)
+		fit_hud_font(drink_notes[i],16*q,rw-2*pad,[str(ShiftState.DRINKS[i].note),"TAP TO SERVE"])
 		drink_title_h=maxf(drink_title_h,hud_label_height(drink_titles[i],27*q))
 		drink_note_h=maxf(drink_note_h,hud_label_height(drink_notes[i],22*q))
 	var meter_h:float=maxf(5,8*q)
@@ -779,11 +779,49 @@ func start_game(mode:String,venue:int=0,carry:bool=false):
 	status.text="Choose a station, then match the drink."
 	flash(ShiftState.VENUES[venue].tag)
 	refresh()
+func _is_tap_press(event:InputEvent)->bool:
+	if event is InputEventMouseButton:return event.pressed and event.button_index==MOUSE_BUTTON_LEFT
+	if event is InputEventScreenTouch:return event.pressed
+	return false
+func _on_world_input(event:InputEvent):
+	if not _is_tap_press(event):return
+	if not game_hud.visible or overlay.visible or shift.state!="playing":return
+	var pos:Vector2=event.position
+	var lane:int=clampi(int(floor((pos.x/maxf(1.0,world.size.x))*3.0)),0,2)
+	# Use the actual projected station centers; the perspective/camera
+	# changes with the viewport rather than always dividing it in thirds.
+	var vs:=Vector2(view.size)
+	if vs.x>0.:
+		var best_distance:float=INF
+		for i in range(3):
+			var screen_x:float=lounge.order_point(i).x*world.size.x/vs.x
+			var distance:float=absf(pos.x-screen_x)
+			if distance<best_distance:
+				best_distance=distance;lane=i
+	if shift.selected!=lane:select_lane(lane)
+func _on_bubble_input(event:InputEvent,lane:int):
+	if not _is_tap_press(event):return
+	if not game_hud.visible or overlay.visible or shift.state!="playing":return
+	if shift.selected!=lane:select_lane(lane)
+func _auto_focus_urgent_lane():
+	var current_q:Array=shift.queues[shift.selected]
+	if not current_q.is_empty() and current_q[0].ready:return
+	var best_lane:int=-1
+	var lowest_ratio:float=2.0
+	for lane in range(3):
+		var q:Array=shift.queues[lane]
+		if q.is_empty() or not q[0].ready:continue
+		var r:float=clampf(float(q[0].patience)/float(q[0].max),0.0,1.0)
+		if r<lowest_ratio:
+			lowest_ratio=r;best_lane=lane
+	if best_lane!=-1 and best_lane!=shift.selected:
+		shift.select(best_lane)
 func select_lane(lane:int):
 	shift.select(lane);play_fx("select");refresh()
 func serve_drink(drink:int):
 	var result:String=shift.serve(drink)
 	if result!="inactive":process_events()
+	if result=="served" and shift.state=="playing":_auto_focus_urgent_lane()
 	refresh()
 func flash(text:String):
 	toast.text=text;toast_time=1.65;toast.show()
@@ -816,6 +854,20 @@ func refresh():
 		station_pointers[lane].value=ratio
 		var fill:StyleBoxFlat=station_pointers[lane].get_theme_stylebox("fill")
 		fill.bg_color=Color("#ff766c") if ratio<.3 else c
+	var wanted:int=-1
+	var active_q:Array=shift.queues[shift.selected]
+	if not active_q.is_empty() and active_q[0].ready:
+		wanted=int(active_q[0].drink)
+	for i in range(4):
+		var d:Dictionary=ShiftState.DRINKS[i]
+		var db:Button=drink_buttons[i]
+		var dbox:StyleBoxFlat=db.get_theme_stylebox("normal")
+		var matched:bool=(i==wanted)
+		dbox.bg_color=d.color.darkened(.68) if matched else Color("#192936")
+		dbox.border_color=d.color if matched else d.color.darkened(.45)
+		dbox.set_border_width_all(2 if matched else 1)
+		drink_notes[i].text="TAP TO SERVE" if matched else str(d.note)
+		drink_notes[i].add_theme_color_override("font_color",INK if matched else MUTED)
 	refresh_bubbles()
 func refresh_bubbles():
 	if not is_instance_valid(lounge) or not game_hud.visible:return
@@ -847,6 +899,10 @@ func refresh_bubbles():
 		place(meter,inner,bh-inner-meter_h,bw-2*inner,meter_h)
 		var fill:StyleBoxFlat=meter.get_theme_stylebox("fill")
 		fill.bg_color=d.color if meter.value>.3 else Color("#ff6868")
+		var tbox:StyleBoxFlat=tag.get_theme_stylebox("panel")
+		var is_sel:bool=(i==shift.selected)
+		tbox.border_color=d.color if is_sel else BORDER
+		tbox.set_border_width_all(2 if is_sel else 1)
 		tag.show()
 func process_events():
 	for event in shift.events:
@@ -1060,9 +1116,21 @@ func run_smoke_test():
 		if not drink_bubbles[i].visible:continue
 		assert(bubble_texts[i].get_rect().end.y<bubble_meters[i].position.y,"World order tag meter overlaps text")
 		assert(Rect2(Vector2.ZERO,drink_bubbles[i].size+Vector2(.1,.1)).encloses(bubble_meters[i].get_rect()))
+	# Synchronize input to the actual projected bar and order bubbles.
+	for lane in range(3):
+		var pos:Vector2=world.get_global_rect().position+Vector2(lounge.order_point(lane).x*world.size.x/maxf(1.,float(view.size.x)),world.size.y*.78)
+		viewport_pointer(pos,true,false);viewport_pointer(pos,false,false)
+		assert(shift.selected==lane,"Modern playfield click selects projected station "+str(lane))
+		if drink_bubbles[lane].visible:
+			var other:int=posmod(lane+1,3)
+			shift.select(other);refresh()
+			var center:Vector2=drink_bubbles[lane].get_global_rect().get_center()
+			viewport_pointer(center,true,true);viewport_pointer(center,false,true)
+			assert(shift.selected==lane,"Modern order bubble touch selects station "+str(lane))
 	station_buttons[0].pressed.emit()
 	assert(shift.selected==0)
 	var ordered:int=shift.queues[0][0].drink
+	assert(drink_notes[ordered].text=="TAP TO SERVE","Selected drink should highlight")
 	var served_id:int=shift.queues[0][0].id
 	var rig:PatronRig=lounge.actors[served_id].get_node("RenderedPatron")
 	assert(rig.mood=="idle" or rig.mood=="impatient")
@@ -1070,8 +1138,18 @@ func run_smoke_test():
 	assert(lounge.reactions.has(served_id))
 	for i in range(6):lounge.sync(shift,.05)
 	assert(rig.mood=="frustrated" and absf(rig.right_pose.y)>.2)
+	var expected_lane:int=0
+	if shift.queues[0].size()<2 or not shift.queues[0][1].ready:
+		var lowest_ratio:float=2.0
+		for lane in [1,2]:
+			if not shift.queues[lane].is_empty() and shift.queues[lane][0].ready:
+				var ratio:float=float(shift.queues[lane][0].patience)/float(shift.queues[lane][0].max)
+				if ratio<lowest_ratio:
+					lowest_ratio=ratio;expected_lane=lane
 	drink_buttons[ordered].pressed.emit()
 	assert(shift.score>=100 and shift.served==1)
+	assert(shift.selected==expected_lane,"After serve, focus most urgent ready station")
+	print("PASS: modern projected tap and bubble input, drink highlight and urgent order focus.")
 	assert(lounge.departures.has(served_id) and not lounge.actors.has(served_id))
 	var hand_at_rest:Vector3=rig.hand_position()
 	for i in range(15):lounge.sync(shift,.05)
@@ -1146,8 +1224,9 @@ func run_smoke_test():
 	get_tree().quit()
 
 func retro_pointer(button:Button,down:bool,touch:bool):
+	viewport_pointer(button.get_global_rect().get_center(),down,touch)
+func viewport_pointer(pos:Vector2,down:bool,touch:bool):
 	# Exercise viewport GUI routing, not just direct signal emission.
-	var pos:Vector2=button.get_global_rect().get_center()
 	if touch:
 		var event:=InputEventScreenTouch.new()
 		event.position=pos;event.index=0;event.pressed=down
@@ -1243,8 +1322,8 @@ func test_retro():
 		for c in [retro.header,retro.footer,retro.board]:
 			assert(area.encloses(c.get_rect()),"OG bounds at "+str(sz))
 		var bounds=Rect2(Vector2.ZERO,retro.footer.size)
-		for c in [retro.up_button,retro.down_button,retro.left_button,retro.right_button,retro.pour_button]:
-			assert(bounds.grow(.1).encloses(c.get_rect()),"OG button bounds "+str(sz)+" button="+str(c.text)+" bounds="+str(bounds)+" rect="+str(c.get_rect()))
+		for c in [retro.up_button,retro.down_button,retro.left_button,retro.right_button,retro.pour_button,retro.lane_group,retro.walk_group]:
+			assert(bounds.grow(.1).encloses(c.get_rect()),"OG button bounds "+str(sz)+" control="+str(c.name)+" bounds="+str(bounds)+" rect="+str(c.get_rect()))
 	layout()
 	r.guests.clear();r.cups.clear();r.returns.clear();r.departing.clear();r.tips.clear()
 	r.spawn_guest(0,.30);r.spawn_timer=99;r.to_spawn=8
@@ -1253,13 +1332,19 @@ func test_retro():
 	retro.down_button.pressed.emit();assert(r.selected==0)
 	# Partial pour cannot launch, using actual viewport touch events.
 	retro_pointer(retro.pour_button,true,true)
-	r.tick(.1)
+	r.tick(.1);retro.refresh()
+	assert(retro.pour_fill.visible and retro.pour_fill.size.x>0. and retro.pour_fill.size.x<retro.pour_button.size.x)
+	assert(retro.pour_fill.position.y>retro.pour_button.size.y*.7,"Fill cannot cover label")
 	retro_pointer(retro.pour_button,false,true);assert(r.cups.is_empty())
+	assert(not retro.pour_fill.visible)
 	# Actual hold and release, pushback, drinking, empty return.
 	retro_pointer(retro.pour_button,true,true)
 	for i in range(4):r.tick(.11)
 	assert(r.fill>=.999)
+	retro.refresh()
+	assert(retro.pour_fill.visible and retro.pour_fill.color==RetroArcade.AQUA)
 	retro_pointer(retro.pour_button,false,true);assert(r.cups.size()==1)
+	assert(not retro.pour_fill.visible)
 	for i in range(7):r.tick(.12)
 	assert(r.served==1 and r.score>0 and r.cups.is_empty() and r.guests.size()==1)
 	assert(r.guests[0].x>.30 and r.guests[0].phase=="drink")
