@@ -149,7 +149,12 @@ func _ready():
 			modern.simulate=true
 			for i in range(11):
 				mstate.tick(.12);mboard.sync_scene(.12)
-			if "--patron-sip-preview" in args:
+			if "--collectibles-preview" in args:
+				mstate.cups.append({"lane":1,"x":.36})
+				mstate.returns.append({"lane":2,"x":.58,"tip":false})
+				mstate.tips.append({"lane":0,"x":.48,"ttl":5.})
+				mstate.tips.append({"lane":3,"x":.32,"ttl":5.})
+			elif "--patron-sip-preview" in args:
 				mstate.guests[1].x=.44;mstate.guests[1].phase="drink";mstate.guests[1].drink_left=.42
 			elif "--patron-reaction-preview" in args:
 				mstate.guests[1].x=.35;mstate.guests[1].target=.78;mstate.guests[1].phase="push"
@@ -1279,6 +1284,29 @@ func run_smoke_test():
 		var mboard:ModernLaneBoard=modern.board
 		assert(mboard.room.rails.size()==4 and mboard.room.wall_art.resource_path.ends_with("venue_%d.webp"%i))
 		assert(mboard.room.backbar.index==i and mboard.room.side_lounges.size()==2 and mboard.room.side_lounges[0].index==i)
+		# Modern collectibles use a fixed, shape-distinct, contrasted
+		# palette in all eight venue lighting conditions.
+		var sample:ModernLaneState=modern.game
+		sample.cups.append({"lane":0,"x":.42})
+		sample.returns.append({"lane":1,"x":.44,"tip":false})
+		sample.tips.append({"lane":2,"x":.46,"ttl":5.})
+		mboard.sync_scene(0.)
+		var full:Node3D=mboard.room.pool_full[0]
+		var empty:Node3D=mboard.room.pool_empty[0]
+		var cash:Node3D=mboard.room.pool_tip[0]
+		assert(full.visible and empty.visible and cash.visible and full.has_node("Foam") and empty.has_node("EmptyBase") and not empty.has_node("Foam"))
+		assert(full.get_node("ColorLip").material_override.albedo_color==mboard.room.FULL_COLOR)
+		assert(empty.get_node("ColorLip").material_override.albedo_color==mboard.room.EMPTY_COLOR)
+		assert(cash.get_node("CashFace").material_override.albedo_color==mboard.room.CASH_COLOR and cash.get_node("CashMark").text=="$")
+		assert(full.get_node("ContrastLip").material_override.albedo_color==mboard.room.CONTRAST_EDGE)
+		assert(empty.get_node("ContrastBase").material_override.albedo_color==mboard.room.CONTRAST_EDGE)
+		assert(full.position.is_equal_approx(mboard.room.rail_point(0,.42)) and empty.position.is_equal_approx(mboard.room.rail_point(1,.44)) and cash.position.is_equal_approx(mboard.room.rail_point(2,.46)))
+		assert(is_equal_approx(full.scale.x,mboard.room.ACTIVE_GLASS_SCALE) and cash.get_node("CashOutline").mesh.size.z<mboard.room.COUNTER_DEPTH)
+		sample.cups.clear();sample.returns.clear();sample.tips.clear();mboard.sync_scene(0.)
+		assert(not full.visible and not empty.visible and not cash.visible)
+		if i==2:
+			var top_face:MeshInstance3D=mboard.room.rails[0].get_child(2)
+			assert(top_face.material_override.get_shader_parameter("base_color")==Color("#344b52"))
 		start_game("practice",i)
 		assert(shift.venue==i and shift.mode=="practice")
 		assert(lounge.wall_art.resource_path.ends_with("venue_%d.webp"%i))
@@ -1456,6 +1484,13 @@ func test_modern_lanes():
 	assert(r.returns.size()==1 and b.room.pool_empty.size()>=1)
 	r.returns[0].x=.11;r.select_lane(1);r.tick(.15);b.sync_scene(.15)
 	assert(r.caught==1)
+	# Cash remains a normal tip at the exact same normalized coordinate;
+	# verify collection, score, crowd cooldown and visual pooling.
+	r.tips.clear();r.tips.append({"lane":1,"x":.25,"ttl":5.});b.sync_scene(0.)
+	assert(b.room.pool_tip.size()>0 and b.room.pool_tip[0].visible)
+	var tip_score:int=r.score
+	r.select_lane(1);r.player_pos=.25;r.tick(.05);b.sync_scene(.05)
+	assert(r.tips.is_empty() and r.score==tip_score+240 and r.relax_time>0. and not b.room.pool_tip[0].visible,"Cash collection: remaining "+str(r.tips.size())+" scored "+str(r.score-tip_score)+" cooldown "+str(r.relax_time)+" state "+r.state)
 	pause_modern();assert(modern.suspended);resume_modern();assert(not modern.suspended)
 	r.guests.clear();r.cups.clear();r.returns.clear();r.departing.clear();r.to_spawn=0
 	r.tick(.1)

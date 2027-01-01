@@ -16,6 +16,12 @@ const BARTENDER_OFFSET:float=.87
 const AISLE_CLEARANCE:float=.82
 const ACTOR_SCALE:float=1.10
 const DECOR_GAP:float=1.20
+# Fixed action colors, independent of venue lighting and upholstery.
+const FULL_COLOR:Color=Color("#ff9526")
+const EMPTY_COLOR:Color=Color("#21c9ff")
+const CASH_COLOR:Color=Color("#39e76c")
+const CONTRAST_EDGE:Color=Color("#111d2b")
+const ACTIVE_GLASS_SCALE:float=1.62
 var rails:Array[Node3D]=[]
 var taps:Array[Node3D]=[]
 var entries:Array[Node3D]=[]
@@ -85,8 +91,8 @@ func set_venue(index:int):
 	var wood:=ShaderMaterial.new();wood.shader=preload("res://scripts/walnut.gdshader")
 	wood.set_shader_parameter("base_color",counter_color(index).darkened(.22))
 	var top:=ShaderMaterial.new();top.shader=preload("res://scripts/polished_top.gdshader")
-	top.set_shader_parameter("base_color",Color("#777f7b") if index==2 else (Color("#172630") if index in [4,5,6] else counter_color(index).darkened(.45)))
-	top.set_shader_parameter("sheen",.45)
+	top.set_shader_parameter("base_color",Color("#344b52") if index==2 else (Color("#172630") if index in [4,5,6] else counter_color(index).darkened(.45)))
+	top.set_shader_parameter("sheen",.23 if index==2 else .45)
 	floor_surface=ShaderMaterial.new();floor_surface.shader=preload("res://scripts/modern_floor.gdshader")
 	floor_surface.set_shader_parameter("floor_color",v.floor.darkened(.27))
 	floor_surface.set_shader_parameter("tile_width",2.8 if index in [0,1,3,7] else 1.1)
@@ -227,32 +233,68 @@ func clear_lane_actors():
 		pool.clear()
 	if is_instance_valid(bartender):bartender.queue_free()
 	bartender=null;player_glass=null
+func action_color(c:Color)->StandardMaterial3D:
+	# Unshaded accent trim retains the same recognizable color in every
+	# venue, while glass, liquid and foam remain physically shaded.
+	var m:=material(c,.38)
+	m.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	return m
+func glass_ring(parent:Node3D,y:float,inner:float,outer:float,m:Material)->MeshInstance3D:
+	var obj:=MeshInstance3D.new()
+	var mesh:=TorusMesh.new();mesh.inner_radius=inner;mesh.outer_radius=outer;mesh.rings=24;mesh.ring_segments=12
+	obj.mesh=mesh;obj.position.y=y;obj.material_override=m;parent.add_child(obj)
+	return obj
 func new_cup(parent:Node3D,empty:bool)->Node3D:
-	var cup:=Node3D.new();parent.add_child(cup)
-	# Tall glass with a real rim and an identifiable filled/empty body.
-	var rim:=material(Color("#a7c7d5"),.36,.25)
-	var shell:=material(Color(.65,.87,.96,.27),.19)
+	var cup:=Node3D.new();cup.name="EmptyGlass" if empty else "FullGlass";parent.add_child(cup)
+	var dark:=action_color(CONTRAST_EDGE)
+	var color:=action_color(EMPTY_COLOR if empty else FULL_COLOR)
+	var shell:=material(Color(.44,.82,.97,.22) if empty else Color(.95,.75,.36,.20),.19)
 	shell.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-	cylinder(cup,Vector3(0,.17,0),.145,.111,.34,shell,24)
-	cylinder(cup,Vector3(0,.336,0),.148,.148,.024,rim,24)
-	cylinder(cup,Vector3(0,.025,0),.113,.113,.045,rim,24)
-	if not empty:
-		var liquid:=lit(Color("#c88c27"),.20)
-		cylinder(cup,Vector3(0,.153,0),.123,.096,.255,liquid,24)
-		cylinder(cup,Vector3(0,.286,0),.128,.124,.026,material(Color("#fff3c9"),.45),24)
+	# Dark outer base and lip stand out against high-key stone or chrome.
+	cylinder(cup,Vector3(0,.026,0),.143,.143,.052,dark,24).name="ContrastBase"
+	cylinder(cup,Vector3(0,.060,0),.133,.133,.045,color,24)
+	cylinder(cup,Vector3(0,.20,0),.15,.124,.31,shell,24)
+	glass_ring(cup,.351,.104,.174,dark).name="ContrastLip"
+	glass_ring(cup,.363,.120,.153,color).name="ColorLip"
+	if empty:
+		# An unmistakably hollow top and blue bottom, rather than a
+		# white/transparent cup that disappears against the tabletop.
+		cylinder(cup,Vector3(0,.094,0),.114,.114,.045,color,24).name="EmptyBase"
+		# Two thin glass highlight edges define the silhouette from the side.
+		for x in [-.125,.125]:
+			mesh_box(cup,Vector3(x,.204,.012),Vector3(.027,.21,.027),color)
 	else:
-		var glow:=lit(Color("#50cce4"),.40)
-		cylinder(cup,Vector3(0,.053,0),.109,.109,.018,glow,24)
+		var liquid:=material(FULL_COLOR.darkened(.12),.32,.02)
+		cylinder(cup,Vector3(0,.185,0),.135,.115,.247,liquid,24).name="FullLiquid"
+		cylinder(cup,Vector3(0,.224,0),.139,.131,.089,color,24).name="FullBand"
+		cylinder(cup,Vector3(0,.312,0),.131,.128,.047,material(Color("#fff0c7"),.5),24).name="Foam"
 	return cup
+func new_cash_tip(parent:Node3D)->Node3D:
+	var cash:=Node3D.new();cash.name="CashTip";parent.add_child(cash)
+	var dark:=action_color(CONTRAST_EDGE)
+	var green:=action_color(CASH_COLOR)
+	var deep_green:=action_color(Color("#127d3e"))
+	var ivory:=action_color(Color("#e5ffb8"))
+	# Rectangular stack replaces the tiny coin, with a black perimeter
+	# and a green paper face that cannot be confused with a round glass.
+	mesh_box(cash,Vector3(0,.025,0),Vector3(.68,.052,.48),dark).name="CashOutline"
+	mesh_box(cash,Vector3(.012,.061,.005),Vector3(.59,.034,.40),deep_green)
+	mesh_box(cash,Vector3(0,.086,0),Vector3(.62,.025,.42),green).name="CashFace"
+	for k in [-1,1]:
+		mesh_box(cash,Vector3(k*.255,.102,0),Vector3(.055,.012,.30),deep_green)
+		mesh_box(cash,Vector3(0,.102,k*.174),Vector3(.52,.012,.028),deep_green)
+		mesh_box(cash,Vector3(k*.166,.105,0),Vector3(.065,.012,.08),ivory)
+	var mark:=Label3D.new();mark.name="CashMark";mark.text="$";mark.font_size=64;mark.pixel_size=.0038
+	mark.modulate=Color("#0b4229");mark.outline_size=2;mark.outline_modulate=Color("#e5ffb8")
+	mark.position=Vector3(0,.112,0);mark.rotation_degrees.x=-90.;mark.shaded=false;cash.add_child(mark)
+	return cash
 func update_pool(pool:Array[Node3D],data:Array[Dictionary],kind:int):
 	while pool.size()<data.size():
 		if kind==2:
-			var tip:=Node3D.new();customers.add_child(tip)
-			cylinder(tip,Vector3(0,.035,0),.14,.14,.07,lit(Color("#f6cc68"),.4),20)
-			pool.append(tip)
+			pool.append(new_cash_tip(customers))
 		else:
 			var glass_node:=new_cup(customers,kind==1)
-			glass_node.scale=Vector3.ONE*1.38;pool.append(glass_node)
+			glass_node.scale=Vector3.ONE*ACTIVE_GLASS_SCALE;pool.append(glass_node)
 	for i in range(pool.size()):
 		var obj:Node3D=pool[i]
 		obj.visible=i<data.size()
