@@ -1,4 +1,9 @@
 # Development handoff
+## 2026-12-31 — v0.5.3 modern counter separation
+- Narrowed all eight modern venue countertops from 1.40 to .84 world units, preserving full-length cup rails. Repositioned tap fittings and entrance thresholds; patrons now travel on far-side paths and bartender occupies the near service aisle, facing across the counter when idle. Bartender lane change routes around the actual right end instead of passing through a bar. Original rules, assets, audio, controls, OG mode retained.
+- Modified modern_lane_room.gd, main.gd (real actor path and geometry checks), export presets, workflow, README and handoff.
+- Check import, headless scene regressions, all orientation renders and native phone ergonomics before merging main.
+
 ## 2026-12-31 — v0.5.2 OG cabinet graphics
 - Refreshed only OG presentation using its own original four venues and sprite atlas. More colorful room-specific palettes, original illuminated house signs, wall fixtures, solid shaded counter faces, larger distinct full/empty mugs, and correctly layered customers behind counters and bartender in front. Existing angled lanes, normalized collision coordinates, original rules, audio, difficulty, pause, mute and two-thumb controls unchanged. No commercial screenshots or assets imported.
 - Modified retro_board.gd, main.gd (layout assertions and preview flag), export presets, workflow, README and handoff. Expanded visual regression renders to all four OG venues.

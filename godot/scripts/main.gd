@@ -1336,15 +1336,22 @@ func test_modern_lanes():
 		for lane in range(4):
 			var pt:Vector2=b.screen_point(lane,.5)
 			assert(b.closest_lane(pt)==lane,"Projected lane hit")
+			var room:ModernLaneRoom=b.room
+			var center:Vector3=room.rail_point(lane,.5)
+			var guest:Vector3=room.guest_point(lane,.5)
+			var server:Vector3=room.bartender_point(lane,.5)
+			assert(is_equal_approx(room.rails[lane].scale.z*room.BUILD_DEPTH,room.COUNTER_DEPTH),"Slender counter depth")
+			assert(guest.z<center.z-room.COUNTER_DEPTH*.5-.30 and server.z>center.z+room.COUNTER_DEPTH*.5+.30,"Patron and bartender on opposite sides")
+			assert(room.LANE_GAP-room.GUEST_OFFSET-room.BARTENDER_OFFSET>1.,"Shared aisle clearance")
 			var clip:=Rect2(Vector2.ZERO,b.size).grow(3.)
 			for x in [0.,1.]:
 				assert(clip.has_point(b.screen_point(lane,x)),"Modern rail clipped: "+str(sz)+" lane "+str(lane)+" x "+str(x)+" p "+str(b.screen_point(lane,x))+" board "+str(b.size))
 				# Character bounds, not just the countertop, must stay in
 				# view even on ultrawide phones. Check both guest and player.
-				for base in [b.room.guest_point(lane,x),b.room.bartender_point(lane,x)]:
-					for corner in [Vector3(-.35,0.,0.),Vector3(.35,2.,0.)]:
+				for base in [b.room.guest_point(lane,x),b.room.bartender_point(lane,x),Vector3(room.service_aisle_x(),0.,server.z)]:
+					for corner in [Vector3(-.32,0.,-.25),Vector3(.32,0.,.25),Vector3(-.32,2.30,-.25),Vector3(.32,2.30,.25)]:
 						var projected:Vector2=b.room.camera.unproject_position(base+corner)*b.size/Vector2(b.scene_view.size)
-						assert(clip.has_point(projected),"Modern character clipped "+str(sz)+" "+str(projected))
+						assert(clip.has_point(projected),"Modern character clipped "+str(sz)+" lane "+str(lane)+" base "+str(base)+" projected "+str(projected))
 		assert(modern.pour_button.position.x>modern.footer.size.x*.5)
 	layout()
 	for lane in range(4):
@@ -1356,6 +1363,7 @@ func test_modern_lanes():
 	var g_id:int=r.guests[0].id
 	assert(b.room.actors.has(g_id))
 	var actor:Node3D=b.room.actors[g_id]
+	assert(actor.position.z<b.room.lane_z(1)-b.room.COUNTER_DEPTH*.5)
 	var prior:Vector3=actor.position
 	r.guests[0].x-=.025;b.sync_scene(.1)
 	assert(actor.transform.basis.z.normalized().dot((actor.position-prior).normalized())>.99,"Guest faces forward when approaching")
@@ -1368,8 +1376,21 @@ func test_modern_lanes():
 	assert(actor.transform.basis.z.normalized().dot((actor.position-prior).normalized())>.99,"Departing guest faces exit")
 	r.departing.clear();existing.phase="walk";r.guests.append(existing);b.sync_scene(0.)
 	var bartender:Node3D=b.room.bartender
-	prior=bartender.position;r.select_lane(2);b.sync_scene(.1)
-	assert(bartender.transform.basis.z.normalized().dot((bartender.position-prior).normalized())>.99,"Bartender faces moving aisle")
+	# Start mid-counter; a lane change must route around the rightmost
+	# end, never through a countertop. Check the actual animated path.
+	r.player_pos=.5;b.sync_scene(0.)
+	r.select_lane(3)
+	var crossed:bool=false
+	for step in range(90):
+		prior=bartender.position;b.sync_scene(.016)
+		var travel:Vector3=bartender.position-prior
+		if travel.length()>.006:
+			assert(bartender.transform.basis.z.normalized().dot(travel.normalized())>.99,"Bartender faces movement")
+		if absf(travel.z)>.020:
+			crossed=true
+			assert(bartender.position.x>=b.room.service_aisle_x()-.015,"No movement through counters")
+	assert(crossed and bartender.position.distance_to(b.room.bartender_point(3,0.))<.01,"Right-side aisle path reaches selected bar")
+	assert(bartender.position.z>b.room.lane_z(3)+b.room.COUNTER_DEPTH*.5)
 	r.select_lane(1);b.sync_scene(0.)
 	prior=bartender.position;r.player_pos=.12;b.sync_scene(.1)
 	assert(bartender.transform.basis.z.normalized().dot((bartender.position-prior).normalized())>.99,"Bartender faces counter travel")
@@ -1408,7 +1429,7 @@ func test_modern_lanes():
 	assert(r.mode=="endless" and r.venue==0 and r.wave==1 and not venue_picker.visible)
 	r.advance_wave();assert(r.venue==1 and r.wave==2)
 	show_menu()
-	print("PASS: modern four 3D serving lanes, real tap launches, customer pushback, return catch, pause, two complete level circuits with increasing pressure, direction-correct gait, practice and endless.")
+	print("PASS: modern slender counters, opposite-side patrons, unobstructed bartender lane changes, real tap launches, customer pushback, return catch, pause, two complete level circuits with increasing pressure, direction-correct gait, practice and endless.")
 func retro_pointer(button:Button,down:bool,touch:bool):
 	viewport_pointer(button.get_global_rect().get_center(),down,touch)
 func viewport_pointer(pos:Vector2,down:bool,touch:bool,index:int=0):

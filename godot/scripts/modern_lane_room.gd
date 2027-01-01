@@ -5,6 +5,12 @@ extends LoungeScene
 const RAIL_BASE:float=11.0
 const LANE_GAP:float=3.05
 const BAR_HEIGHT:float=1.13
+# Real counter depth is perpendicular to its long drink-sliding rail.
+const COUNTER_DEPTH:float=.84
+const BUILD_DEPTH:float=1.40
+const GUEST_OFFSET:float=.87
+const BARTENDER_OFFSET:float=.87
+const AISLE_CLEARANCE:float=.82
 var rails:Array[Node3D]=[]
 var taps:Array[Node3D]=[]
 var entries:Array[Node3D]=[]
@@ -31,8 +37,22 @@ var roof_decor:Node3D
 func lane_z(lane:int)->float:return (float(lane)-1.5)*LANE_GAP
 func rail_x(x:float)->float:return bar_width*(.5-x)
 func rail_point(lane:int,x:float)->Vector3:return Vector3(rail_x(x),BAR_HEIGHT+.035,lane_z(lane))
-func guest_point(lane:int,x:float)->Vector3:return Vector3(rail_x(x),0.,lane_z(lane)+.91)
-func bartender_point(lane:int,x:float)->Vector3:return Vector3(rail_x(x)+.30,0.,lane_z(lane)+.89)
+func guest_point(lane:int,x:float)->Vector3:return Vector3(rail_x(x),0.,lane_z(lane)-GUEST_OFFSET)
+func bartender_point(lane:int,x:float)->Vector3:return Vector3(rail_x(x)+.30,0.,lane_z(lane)+BARTENDER_OFFSET)
+func service_aisle_x()->float:
+	# Clear the actual end of the longest scaled countertop plus body radius.
+	return bar_width*.5+maxf(AISLE_CLEARANCE,.11*bar_width/RAIL_BASE+.48)
+func move_bartender(prior:Vector3,target:Vector3,dt:float)->Vector3:
+	# No diagonal shortcuts through solid counters. Move along the near
+	# aisle to the right-hand end, cross lanes outside the bar, then
+	# move left to the tap/desired spot. Gameplay stays instantaneous.
+	var speed:float=maxf(38.,bar_width*6.)
+	if absf(prior.z-target.z)>.012:
+		var aisle:float=service_aisle_x()
+		if absf(prior.x-aisle)>.012:
+			return Vector3(move_toward(prior.x,aisle,speed*dt),0.,prior.z)
+		return Vector3(aisle,0.,move_toward(prior.z,target.z,speed*dt))
+	return Vector3(lerpf(prior.x,target.x,1.-exp(-dt*24.)),0.,target.z)
 func counter_color(index:int)->Color:
 	return [Color("#8a522e"),Color("#4e3020"),Color("#c33749"),Color("#c5a05f"),Color("#353b40"),Color("#252a43"),Color("#536f86"),Color("#9b643a")][index]
 
@@ -90,7 +110,7 @@ func set_venue(index:int):
 		mesh_box(side_wall,Vector3(side*7.43,.40,0),Vector3(.15,.04,14.1),brass)
 	for lane in range(RetroRushState.LANES):
 		var z:float=lane_z(lane)
-		var island:=Node3D.new();island.name="ServingIsland%d"%(lane+1);island.position.z=z;architecture.add_child(island);rails.append(island)
+		var island:=Node3D.new();island.name="ServingIsland%d"%(lane+1);island.position.z=z;island.scale.z=COUNTER_DEPTH/BUILD_DEPTH;architecture.add_child(island);rails.append(island)
 		mesh_box(island,Vector3(0,.47,0),Vector3(RAIL_BASE,.94,.98),wood)
 		mesh_box(island,Vector3(0,.18,0),Vector3(RAIL_BASE+.05,.18,1.06),dark)
 		mesh_box(island,Vector3(0,1.045,0),Vector3(RAIL_BASE+.22,.17,1.40),top)
@@ -113,18 +133,18 @@ func set_venue(index:int):
 				mesh_box(island,Vector3(x,.49,.551),Vector3(.75,.035,.035),line)
 		# Keep the cup sliding path open; fittings sit beside the right tap.
 		var tap:=Node3D.new();tap.position.z=z;architecture.add_child(tap);taps.append(tap)
-		mesh_box(tap,Vector3(0,BAR_HEIGHT+.018,-.46),Vector3(.84,.038,.34),dark)
-		cylinder(tap,Vector3(.20,1.48,-.46),.075,.11,.67,brass,24)
-		cylinder(tap,Vector3(.05,1.76,-.44),.075,.075,.32,brass,24).rotation_degrees.z=90.
-		cylinder(tap,Vector3(-.11,1.65,-.44),.055,.045,.18,brass,24)
-		cylinder(tap,Vector3(.20,1.92,-.46),.057,.055,.26,trim,20)
-		mesh_box(tap,Vector3(.20,1.995,-.46),Vector3(.13,.11,.085),line)
+		mesh_box(tap,Vector3(0,BAR_HEIGHT+.018,.22),Vector3(.70,.038,.30),dark)
+		cylinder(tap,Vector3(.20,1.48,.22),.075,.11,.67,brass,24)
+		cylinder(tap,Vector3(.05,1.76,.20),.075,.075,.32,brass,24).rotation_degrees.z=90.
+		cylinder(tap,Vector3(-.11,1.65,.20),.055,.045,.18,brass,24)
+		cylinder(tap,Vector3(.20,1.92,.22),.057,.055,.26,trim,20)
+		mesh_box(tap,Vector3(.20,1.995,.22),Vector3(.13,.11,.085),line)
 		var entry:=Node3D.new();entry.position.z=z;architecture.add_child(entry);entries.append(entry)
-		mesh_box(entry,Vector3(0,.095,-.28),Vector3(.68,.16,1.78),dark)
-		mesh_box(entry,Vector3(0,.55,-1.02),Vector3(.18,1.1,.18),brass)
-		mesh_box(entry,Vector3(0,1.07,-.63),Vector3(.17,.09,.85),line)
+		mesh_box(entry,Vector3(0,.055,-GUEST_OFFSET),Vector3(.68,.10,.78),dark)
+		mesh_box(entry,Vector3(0,.55,-GUEST_OFFSET-.42),Vector3(.18,1.1,.18),brass)
+		mesh_box(entry,Vector3(0,1.07,-GUEST_OFFSET-.24),Vector3(.17,.09,.42),line)
 		var mark:=Label3D.new();mark.text=str(lane+1);mark.font_size=64;mark.pixel_size=.008;mark.modulate=Color("#ffffff");mark.outline_size=10
-		mark.position=Vector3(-.15,.54,.67);mark.rotation_degrees.x=-18.;tap.add_child(mark)
+		mark.position=Vector3(-.15,.54,COUNTER_DEPTH*.5+.045);mark.rotation_degrees.x=-18.;tap.add_child(mark)
 	# Bartender uses the same original volumetric rig and distinct vest
 	# costume (Oktoberfest variant), plus an illuminated service marker.
 	bartender=Node3D.new();bartender.name="Bartender";customers.add_child(bartender)
@@ -150,12 +170,12 @@ func frame_camera(s:Vector2):
 	var pitch:float=deg_to_rad(49. if aspect<1. else 46.)
 	camera_yaw=deg_to_rad(-7. if aspect<1. else -clampf(22./aspect,5.5,11.))
 	camera.size=12.9 if aspect<1. else 13.6+maxf(0.,aspect-2.)*.50
-	var target:=Vector3(0,.77,-.56 if aspect<1. else -.12)
+	var target:=Vector3(.12,.77,-.56 if aspect<1. else -.12)
 	camera.position=target+Vector3(sin(camera_yaw)*cos(pitch),sin(pitch),cos(camera_yaw)*cos(pitch))*36.
 	camera.look_at(target)
 	var span:float=camera.size*aspect
 	# Leave space for the entrance and bartender even at narrow widths.
-	bar_width=maxf(4.7,span*.87-(1.25 if aspect<1. else 2.1)-absf(sin(camera_yaw))*9.)
+	bar_width=maxf(4.35,span*.87-(1.60 if aspect<1. else 2.35)-absf(sin(camera_yaw))*9.)
 	var xs:float=bar_width/RAIL_BASE
 	for lane in range(rails.size()):
 		rails[lane].scale.x=xs
@@ -232,7 +252,7 @@ func update_guests(game_state:RetroRushState,dt:float):
 		# that axis to real world travel, not the viewing camera.
 		var moving:bool=travel.length()>.001 and dt>0.
 		var desired:float=-PI/2. if leaving or phase=="push" else PI/2.
-		if phase=="drink" and not moving:desired=PI*.35
+		if phase=="drink" and not moving:desired=0. # Face across the rail toward the service aisle.
 		elif moving:desired=atan2(travel.x,travel.z)
 		person.rotation.y=desired
 		var rig:PatronRig=person.get_node("RenderedPatron")
@@ -271,14 +291,14 @@ func sync_lanes(game_state:ModernLaneState,dt:float):
 	var target:Vector3=bartender_point(game_state.selected,game_state.player_pos)
 	var prior:Vector3=bartender.position
 	if player_lane<0 or dt<=0.:bartender.position=target
-	else:bartender.position=prior.lerp(target,1.-exp(-dt*24.))
+	else:bartender.position=move_bartender(prior,target,dt)
 	var travel:Vector3=Vector3.ZERO if player_lane<0 or dt<=0. else bartender.position-prior
 	var moving:bool=travel.length()>.006 and dt>0.
 	var pouring:bool=game_state.pouring or serve_anim>0.
-	# Walk along the selected rail or turn into the next aisle;
-	# stationary bartender faces the customer end of the counter.
+	# Walk facing travel, then face diagonally across the counter
+	# toward the guests when stationary at the serving side.
 	if moving:bartender.rotation.y=atan2(travel.x,travel.z)
-	else:bartender.rotation.y=-PI/2.
+	else:bartender.rotation.y=-PI*.76
 	var pace:float=clampf(travel.length()/maxf(dt,.001)/1.65,.35,2.15)
 	bartender_rig.animate(dt,moving,1.,"serve" if pouring else "",.19 if game_state.pouring else .28,pace)
 	player_glass.visible=pouring
