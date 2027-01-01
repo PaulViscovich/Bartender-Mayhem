@@ -3,6 +3,9 @@ extends LoungeScene
 ## Real world-space parallel serving islands. All rail coordinates use the
 ## normalized simulation; presentation scales to the viewport, never the rules.
 const RAIL_BASE:float=11.0
+const MAX_RAIL_LENGTH:float=14.0
+const MIN_RAIL_LENGTH:float=4.0
+const RAIL_LENGTH_SCALE:float=.74
 const LANE_GAP:float=3.05
 const BAR_HEIGHT:float=1.13
 # Real counter depth is perpendicular to its long drink-sliding rail.
@@ -175,14 +178,17 @@ func frame_camera(s:Vector2):
 	camera.look_at(target)
 	var span:float=camera.size*aspect
 	# Leave space for the entrance and bartender even at narrow widths.
-	bar_width=maxf(4.35,span*.87-(1.60 if aspect<1. else 2.35)-absf(sin(camera_yaw))*9.)
+	var available_width:float=span*.87-(1.60 if aspect<1. else 2.35)-absf(sin(camera_yaw))*9.
+	# Cap physical countertop length rather than stretching it indefinitely
+	# to the viewport. Keep adequate room for tap, guest and glass on portrait.
+	bar_width=clampf(available_width*RAIL_LENGTH_SCALE,MIN_RAIL_LENGTH,MAX_RAIL_LENGTH)
 	var xs:float=bar_width/RAIL_BASE
 	for lane in range(rails.size()):
 		rails[lane].scale.x=xs
 		taps[lane].position.x=bar_width*.5-.25
 		entries[lane].position.x=-bar_width*.5-.16
 	if is_instance_valid(floor_group):floor_group.scale.x=maxf(1.0,span/13.7)
-	if is_instance_valid(side_wall):side_wall.scale.x=(bar_width+2.65)/15.
+	if is_instance_valid(side_wall):side_wall.scale.x=maxf(1.,span/15.)
 	if is_instance_valid(venue_wall):
 		venue_wall.mesh.size=Vector2(maxf(10.,span*1.12),3.22)
 		var wide:float=maxf(1.,span/15.)

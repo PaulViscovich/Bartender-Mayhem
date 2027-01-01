@@ -1323,12 +1323,54 @@ func run_smoke_test():
 	await get_tree().create_timer(.3).timeout
 	get_tree().quit()
 
+func test_modern_pacing():
+	# The actual state machine must give a new player time to react,
+	# not just report lower numbers in the HUD.
+	var run:=ModernLaneState.new()
+	run.rng.seed=7
+	run.configure_run("career",0,false);run.reset()
+	assert(run.guests.size()==2 and run.to_spawn==4)
+	assert(run.stage_speed()<=.033 and run.stage_interval()>=4.3 and run.return_speed()<=.15 and run.catch_window()>=.125)
+	for i in range(50):run.tick(.2)
+	assert(run.strikes==0 and run.guests.size()<=4,"Ten seconds to learn the opening lanes")
+	# Slow deliberate player: one decision every 1.5 s, not a frame-perfect
+	# bot. Prioritize incoming empties, then the nearest eligible guest.
+	# This verifies three early stages with no need to spam serve.
+	for initial_seed in [7,93,305]:
+		run.rng.seed=initial_seed
+		run.reset()
+		var decision:float=0.
+		for i in range(2400):
+			if run.wave>=4 or run.state=="lost":break
+			if run.state=="playing" and decision<=.0001:
+				var next_return:Dictionary={}
+				for glass in run.returns:
+					if next_return.is_empty() or glass.x<next_return.x:next_return=glass
+				if not next_return.is_empty() and next_return.x<.32:
+					run.select_lane(next_return.lane)
+				else:
+					var target:Dictionary={}
+					for g in run.guests:
+						if g.phase!="walk":continue
+						var in_flight:bool=false
+						for cup in run.cups:
+							if cup.lane==g.lane:in_flight=true
+						if not in_flight and (target.is_empty() or g.x<target.x):target=g
+					if not target.is_empty():
+						run.select_lane(target.lane);run.begin_pour()
+					elif not next_return.is_empty():run.select_lane(next_return.lane)
+				decision=1.5
+			run.tick(.10);decision=maxf(0.,decision-.10)
+		assert(run.wave>=4 and run.strikes<=1,"Early levels playable with deliberate inputs: seed "+str(initial_seed)+" level "+str(run.wave)+" strikes "+str(run.strikes))
+	print("PASS: modern gentle opening, slower arrivals and empties, forgiving catch, three early levels at deliberate decision speed.")
+
 func test_modern_lanes():
+	test_modern_pacing()
 	show_menu();modern_fill_required=false;menu_actions[0].pressed.emit()
 	var r:ModernLaneState=modern.game
 	assert(modern.active and not venue_picker.visible and r.venue==0 and r.wave==1)
 	var b:ModernLaneBoard=modern.board
-	assert(r.guests.size()==4 and b.room.rails.size()==4 and is_instance_valid(b.room.bartender_rig))
+	assert(r.guests.size()==2 and b.room.rails.size()==4 and is_instance_valid(b.room.bartender_rig))
 	for sz in [Vector2(360,640),Vector2(720,1280),Vector2(640,360),Vector2(1280,720),Vector2(1536,709),Vector2(1920,720)]:
 		var area:=Rect2(8,30,sz.x-16,sz.y-50)
 		modern.layout_in(area,sz)
@@ -1338,6 +1380,10 @@ func test_modern_lanes():
 			assert(b.closest_lane(pt)==lane,"Projected lane hit")
 			var room:ModernLaneRoom=b.room
 			var center:Vector3=room.rail_point(lane,.5)
+			assert(room.bar_width<=room.MAX_RAIL_LENGTH+.001 and room.bar_width>=room.MIN_RAIL_LENGTH-.001,"Compact counter length")
+			var aspect:float=b.size.x/b.size.y
+			var prior_width:float=maxf(4.35,room.camera.size*aspect*.87-(1.60 if aspect<1. else 2.35)-absf(sin(room.camera_yaw))*9.)
+			assert(room.bar_width<prior_width,"Counter shorter than v0.5.3")
 			var guest:Vector3=room.guest_point(lane,.5)
 			var server:Vector3=room.bartender_point(lane,.5)
 			assert(is_equal_approx(room.rails[lane].scale.z*room.BUILD_DEPTH,room.COUNTER_DEPTH),"Slender counter depth")

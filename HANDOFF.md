@@ -1,4 +1,9 @@
 # Development handoff
+## 2027-01-01 — v0.5.4 modern compact counters and gentler opening
+- Shortened modern physical rails by scaling available width to 74% and capping it at 14 world units (4-unit portrait minimum); kept narrow depth, opposite-side actors, unobstructed service aisle and responsive projection. Side walls now frame the room rather than the counter group.
+- Early Level Rush begins with two customers rather than four, six total, guest advance .032 instead of .063 normalized units/sec, arrivals 4.4 instead of 2.25s, empty returns .145 instead of .28, and a .13 instead of .075 catch window. Later levels build up gradually through all eight venues; practice and endless modifiers retained. Full-slide speed remains unchanged, and OG state and visuals are untouched.
+- Changed modern_lane_state.gd, modern_lane_room.gd, main.gd (compact geometry and real timed early-stage simulation), export presets, workflow, README and handoff. Check automated smoke, physical phone ergonomics and PR before merging main.
+
 ## 2026-12-31 — v0.5.3 modern counter separation
 - Narrowed all eight modern venue countertops from 1.40 to .84 world units, preserving full-length cup rails. Repositioned tap fittings and entrance thresholds; patrons now travel on far-side paths and bartender occupies the near service aisle, facing across the counter when idle. Bartender lane change routes around the actual right end instead of passing through a bar. Original rules, assets, audio, controls, OG mode retained.
 - Modified modern_lane_room.gd, main.gd (real actor path and geometry checks), export presets, workflow, README and handoff.
