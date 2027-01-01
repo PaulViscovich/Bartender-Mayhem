@@ -133,7 +133,7 @@ func _ready():
 			for _i in range(3):retro.game.tick(.12)
 			retro.refresh()
 		elif "--og-options-preview" in args:show_og_options()
-		elif "--venue-picker-preview" in args:show_venues("career")
+		elif "--venue-picker-preview" in args:show_venues("practice")
 		elif "--settings-preview" in args:show_settings()
 		elif not "--menu-preview" in args:
 			var venue:int=0
@@ -152,7 +152,9 @@ func _ready():
 			else:
 				mstate.cups.append({"lane":1,"x":.36})
 				mstate.returns.append({"lane":2,"x":.58,"tip":false})
-			for i in range(6):mboard.sync_scene(.08)
+			for i in range(6):
+				if "--patron-walk-preview" in args:mstate.tick(.08)
+				mboard.sync_scene(.08)
 			modern.refresh()
 			preview_mode=true
 		await get_tree().process_frame
@@ -250,7 +252,7 @@ func build_menu():
 	menu_title=text_label("LAST CALL!",86,INK);menu_title.add_theme_color_override("font_shadow_color",Color("#000000b0"));menu_title.add_theme_constant_override("shadow_offset_y",5);menu.add_child(menu_title)
 	menu_sub=text_label("BARTENDER MAYHEM",29,CYAN);menu.add_child(menu_sub)
 	menu_pitch=text_label("Four counters. One bartender.\nZero room for mistakes.",20,INK);menu.add_child(menu_pitch)
-	menu_actions.append(button("CAREER SHIFT",show_venues.bind("career"),true))
+	menu_actions.append(button("LEVEL RUSH",show_venues.bind("career"),true))
 	menu_actions.append(button("ENDLESS RUSH",show_venues.bind("endless")))
 	menu_actions.append(button("PRACTICE",show_venues.bind("practice")))
 	var og=button("OG ARCADE",show_og_options)
@@ -281,7 +283,9 @@ func build_venue_picker():
 	venue_picker.hide()
 func show_venues(mode:String):
 	selected_mode=mode
-	picker_sub.text=mode.to_upper().replace("ENDLESS","ENDLESS RUSH")+"  •  Select any venue"
+	if mode!="practice":
+		start_modern(mode,0);return
+	picker_sub.text="PRACTICE  •  Select any venue"
 	menu.hide();overlay.hide();venue_picker.show();layout()
 	play_music("menu")
 func choose_venue(index:int):
@@ -359,11 +363,11 @@ func resume_modern():
 func toggle_modern_fill():
 	modern_fill_required=not modern_fill_required
 	modern.game.configure_options(2,modern_fill_required);modern.refresh();save_settings();modern_pause_panel()
-func show_modern_result(win:bool):
+func show_modern_result(_win:bool):
 	var run:ModernLaneState=modern.game
 	saved_best=maxi(saved_best,run.score);save_settings();stop_ambience()
-	var headline:String="CITY TOUR COMPLETE" if win else "SHIFT OVER"
-	modal_start("modern_result",headline,"SCORE  "+str(run.score)+"\nBEST  "+str(saved_best)+"\nDRINKS  "+str(run.served)+"   •   GLASSES CAUGHT  "+str(run.caught))
+	var headline:String="SHIFT OVER"
+	modal_start("modern_result",headline,"LEVEL  "+str(run.wave)+"  •  CIRCUIT  "+str(run.loop_index()+1)+"\nSCORE  "+str(run.score)+"\nBEST  "+str(saved_best)+"\nDRINKS  "+str(run.served)+"   •   GLASSES CAUGHT  "+str(run.caught))
 	modal_button("PLAY AGAIN",start_modern.bind(run.mode,run.first_venue),true)
 	modal_button("MAIN MENU",show_menu);layout_modal()
 func play_modern_fx(key:String):
@@ -772,7 +776,7 @@ func modal_button(s:String,action:Callable,primary:bool=false):
 	var u:float=clampf(minf(size.x,size.y)/720.0,.55,1.8)
 	var b=button(s,action,primary);font(b,18*u);b.custom_minimum_size.y=38*u;modal_content.add_child(b)
 func show_help():
-	modal_start("help","Behind the bar","1. Tap a counter or use ▲/▼ to switch lanes.\n2. Tap SERVE to slide a drink toward a customer.\n3. Catch empty glasses returning toward you. Hold ◀/▶ to move along a counter.\nDo not let drinks fall or customers reach the tap. Clear the rush to advance.\nKeyboard: arrows/WASD, 1–4, Space or Enter.\nPractice has no strikes. Serving style can be changed while paused.")
+	modal_start("help","Behind the bar","1. Tap a counter or use ▲/▼ to switch lanes.\n2. Tap SERVE to slide a drink toward a customer.\n3. Catch empty glasses returning toward you. Hold ◀/▶ to move along a counter.\nDo not let drinks fall or customers reach the tap. Clear each level to visit the next bar. After all eight, the circuit repeats faster.\nKeyboard: arrows/WASD, 1–4, Space or Enter.\nPractice has no strikes. Serving style can be changed while paused.")
 	modal_button("GOT IT",close_modal,true);layout_modal()
 func volume_row(label:String,bus:String,value:float):
 	var u:float=clampf(minf(size.x,size.y)/720.0,.75,1.8)
@@ -1316,8 +1320,9 @@ func run_smoke_test():
 	get_tree().quit()
 
 func test_modern_lanes():
-	show_menu();modern_fill_required=false;start_modern("career",0)
+	show_menu();modern_fill_required=false;menu_actions[0].pressed.emit()
 	var r:ModernLaneState=modern.game
+	assert(modern.active and not venue_picker.visible and r.venue==0 and r.wave==1)
 	var b:ModernLaneBoard=modern.board
 	assert(r.guests.size()==4 and b.room.rails.size()==4 and is_instance_valid(b.room.bartender_rig))
 	for sz in [Vector2(360,640),Vector2(720,1280),Vector2(640,360),Vector2(1280,720),Vector2(1536,709),Vector2(1920,720)]:
@@ -1346,6 +1351,25 @@ func test_modern_lanes():
 	r.spawn_guest(1,.34);r.select_lane(1);b.sync_scene(0.)
 	var g_id:int=r.guests[0].id
 	assert(b.room.actors.has(g_id))
+	var actor:Node3D=b.room.actors[g_id]
+	var prior:Vector3=actor.position
+	r.guests[0].x-=.025;b.sync_scene(.1)
+	assert(actor.transform.basis.z.normalized().dot((actor.position-prior).normalized())>.99,"Guest faces forward when approaching")
+	prior=actor.position
+	r.guests[0].phase="push";r.guests[0].x+=.025;b.sync_scene(.1)
+	assert(actor.transform.basis.z.normalized().dot((actor.position-prior).normalized())>.99,"Guest faces departure direction")
+	var existing:Dictionary=r.guests.pop_front()
+	r.departing.append({"id":g_id,"lane":1,"x":existing.x,"kind":existing.kind})
+	prior=actor.position;r.departing[0].x+=.025;b.sync_scene(.1)
+	assert(actor.transform.basis.z.normalized().dot((actor.position-prior).normalized())>.99,"Departing guest faces exit")
+	r.departing.clear();existing.phase="walk";r.guests.append(existing);b.sync_scene(0.)
+	var bartender:Node3D=b.room.bartender
+	prior=bartender.position;r.select_lane(2);b.sync_scene(.1)
+	assert(bartender.transform.basis.z.normalized().dot((bartender.position-prior).normalized())>.99,"Bartender faces moving aisle")
+	r.select_lane(1);b.sync_scene(0.)
+	prior=bartender.position;r.player_pos=.12;b.sync_scene(.1)
+	assert(bartender.transform.basis.z.normalized().dot((bartender.position-prior).normalized())>.99,"Bartender faces counter travel")
+	r.player_pos=0.;b.sync_scene(0.)
 	retro_pointer(modern.pour_button,true,true);retro_pointer(modern.pour_button,false,true)
 	assert(r.cups.size()==1)
 	for i in range(5):r.tick(.1);b.sync_scene(.1)
@@ -1361,12 +1385,26 @@ func test_modern_lanes():
 	for i in range(12):r.tick(.2)
 	modern.consume_events();b.sync_scene(.05)
 	assert(r.venue==1 and r.wave==2 and b.room.theme_index==1 and music_key=="irish")
-	r.venues_cleared=7;r.advance_wave();assert(r.state=="complete")
-	modern.consume_events();assert(overlay_kind=="modern_result")
+	var score_before:int=r.score
+	var lives_before:int=r.lives()
+	for level in range(3,18):
+		var old_speed:float=r.stage_speed()
+		var old_return:float=r.return_speed()
+		var old_interval:float=r.stage_interval()
+		r.advance_wave();modern.consume_events();b.sync_scene(.05)
+		assert(r.state=="playing" and r.venue==(level-1)%8 and r.wave==level)
+		assert(r.stage_speed()>old_speed and r.return_speed()>old_return and r.stage_interval()<old_interval)
+		assert(music_key==ShiftState.VENUES[r.venue].track and b.room.theme_index==r.venue)
+		assert(r.score==score_before and r.lives()==lives_before)
+	# Restart returns to the first venue, even after multiple circuits.
+	r.reset();assert(r.venue==0 and r.wave==1 and r.venues_cleared==0)
 	start_modern("practice",5);r.fail("test");assert(r.strikes==0 and r.state=="playing")
-	start_modern("endless",6);r.advance_wave();assert(r.venue==6 and r.wave==2)
+	r.advance_wave();assert(r.venue==5 and r.wave==2)
+	show_menu();menu_actions[1].pressed.emit()
+	assert(r.mode=="endless" and r.venue==0 and r.wave==1 and not venue_picker.visible)
+	r.advance_wave();assert(r.venue==1 and r.wave==2)
 	show_menu()
-	print("PASS: modern four 3D serving lanes, real tap launches, customer pushback, return catch, pause, career venue/music progression, practice and endless.")
+	print("PASS: modern four 3D serving lanes, real tap launches, customer pushback, return catch, pause, two complete level circuits with increasing pressure, direction-correct gait, practice and endless.")
 func retro_pointer(button:Button,down:bool,touch:bool):
 	viewport_pointer(button.get_global_rect().get_center(),down,touch)
 func viewport_pointer(pos:Vector2,down:bool,touch:bool,index:int=0):

@@ -811,9 +811,9 @@ func set_shadow_casting(enabled: bool):
 		if is_instance_valid(mi):
 			mi.cast_shadow = mode
 
-func animate(dt: float, moving: bool, patience: float = 1.0, action: String = "", progress: float = 0.0):
+func animate(dt: float, moving: bool, patience: float = 1.0, action: String = "", progress: float = 0.0, pace: float = 1.0):
 	elapsed += dt
-	phase = fmod(phase + dt * TAU * 1.8, TAU)
+	phase = fmod(phase + dt * TAU * 1.8 * clampf(pace, 0.35, 2.15), TAU)
 	var blend: float = 1.0 - exp(-dt * 12.5) if dt > 0.0 else 1.0
 	walk = lerpf(walk, 1.0 if moving else 0.0, blend)
 	var g: float = sin(phase)

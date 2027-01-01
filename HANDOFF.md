@@ -1,4 +1,10 @@
 # Development handoff
+## 2026-12-31 — v0.5.1 numbered levels and facing
+- Level Rush and Endless Rush start directly in the first venue. Each level clear visits the next bar; level 9 wraps to the first bar, continuing with higher crowd speed, faster returns and shorter arrival intervals. Scores/lives carry. Practice retains the venue picker and no-strike rules. The difficulty ramp approaches playable limits independent of venue number.
+- Modern volumetric customers now face the actual world-space direction of motion, including pushback and departure. Bartender follows real movement along counters and between lanes. Stationary guests stop walking; stride cadence reflects speed. Existing original assets, audio and OG edition retained.
+- Files: modern_lane_state.gd, modern_lane_room.gd, modern_lane_arcade.gd, patron_rig.gd, main.gd, README.md, Android workflow and export presets.
+- Extended smoke coverage for real menu routing, two circuits, monotonic difficulty, retained score/lives, music/theme changes and actor-facing vectors. Review APK and web on a physical Android device before merging main.
+
 ## 2026-12-31 — v0.5.0 modern lane rush
 - Career, Endless and Practice now launch ModernLaneArcade/ModernLaneState rather than the former three-station order matcher. Shared serving simulation uses four independent 3D counter islands with cups, pushback, hand-tracked sipping, returns/tips, misses, a moving bartender, projected lane touch and the v0.4.12 two-thumb deck. Modern Instant Serve defaults on, with saved Hold to Fill option in pause. Career clears a tour of all eight original venues; Endless stays at selected venue and escalates; Practice has no strikes. OG state, art, controls and options retained; previous order matcher retained as a developer regression path.
 - ModernLaneRoom/ModernLaneBoard use existing original photographic wall and volumetric rig art, actual modeled counters, lights/shadows, themed materials, tiled/wood floor shader and dynamic orthographic framing. Existing music, venue-specific serving effects, audio controls and high/performance graphics retained. No commercial title art, exact maps or music copied.

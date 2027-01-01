@@ -1,8 +1,8 @@
-# Last Call: Bartender Mayhem · v0.5.0
+# Last Call: Bartender Mayhem · v0.5.1
 PAVSoftworks original fast-paced cocktail-service arcade game for Android and web, built in Godot 4.8.
 
 ## Eight venues, each with a distinct original soundtrack
-Choose any venue in Career, Endless Rush or Practice. Clear each lane rush to advance through all eight venues in Career, starting at the venue you select. Endless Rush increases crowd difficulty in a chosen venue; Practice has no life penalties.
+Level Rush starts at Wild West Saloon, then advances through all eight venues, one per numbered level. Level 9 begins a harder second circuit; levels continue until your lives run out. Endless Rush starts at the same first bar with faster crowds and shorter intervals. Practice alone lets you choose a venue, with no life penalties. Scores and lives carry across venues.
 - Wild West Saloon — fast honky-tonk piano
 - Irish Pub — upbeat Celtic rock
 - 1950s Diner — rockabilly

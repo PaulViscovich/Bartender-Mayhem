@@ -132,6 +132,7 @@ func set_venue(index:int):
 	player_shadow.mesh=plane;player_shadow.material_override=shadow_mat;player_shadow.position.y=.035;bartender.add_child(player_shadow)
 	bartender_rig=PatronRig.new();bartender_rig.name="BartenderRig"
 	bartender_rig.setup(load("res://assets/realistic/patron_7_0.webp"),2.17,7,0,909)
+	bartender_rig.scale.z=1.35
 	bartender_rig.set_shadow_casting(quality);bartender.add_child(bartender_rig)
 	var marker:=MeshInstance3D.new();var ring:=TorusMesh.new();ring.inner_radius=.48;ring.outer_radius=.57;ring.rings=24;ring.ring_segments=8
 	marker.mesh=ring;marker.material_override=lit(Color("#55f0d3"),.95);marker.position.y=.04;bartender.add_child(marker)
@@ -218,18 +219,26 @@ func update_guests(game_state:RetroRushState,dt:float):
 	for g in game_state.guests+game_state.departing:
 		var id:int=g.id
 		live[id]=true
-		if not actors.has(id):actors[id]=make_patron({"id":id,"patron":g.kind})
+		var fresh:bool=not actors.has(id)
+		if fresh:actors[id]=make_patron({"id":id,"patron":g.kind})
 		var person:Node3D=actors[id]
 		person.scale=Vector3.ONE*.96
-		var prior:Vector3=person.position
-		person.position=guest_point(g.lane,g.x)
+		var target:Vector3=guest_point(g.lane,g.x)
+		var travel:Vector3=Vector3.ZERO if fresh or dt<=0. else target-person.position
+		person.position=target
 		var leaving:bool=not g.has("phase")
 		var phase:String=g.get("phase","leave")
-		var desired:float=-.48 if leaving or phase=="push" else .48
-		if phase=="drink":desired=.18
-		person.rotation.y=lerp_angle(person.rotation.y,desired,1.-exp(-maxf(.04,dt)*12.))
+		# PatronRig's sculpted face and toes are on local +Z. Align
+		# that axis to real world travel, not the viewing camera.
+		var moving:bool=travel.length()>.001 and dt>0.
+		var desired:float=-PI/2. if leaving or phase=="push" else PI/2.
+		if phase=="drink" and not moving:desired=PI*.35
+		elif moving:desired=atan2(travel.x,travel.z)
+		person.rotation.y=desired
 		var rig:PatronRig=person.get_node("RenderedPatron")
-		var moving:bool=leaving or phase=="push" or (phase=="walk" and prior.distance_to(person.position)>.004)
+		# Slightly fuller front-to-back volume for the true side-on view.
+		rig.scale.z=1.35
+		var pace:float=clampf(travel.length()/maxf(dt,.001)/1.65,.35,2.15)
 		var action:String=""
 		var progress:float=0.
 		if phase=="drink":
@@ -237,10 +246,10 @@ func update_guests(game_state:RetroRushState,dt:float):
 		elif phase=="push":
 			action="serve";progress=.14
 		elif leaving:action="";progress=0.
-		rig.animate(dt,moving,clampf(float(g.x),0.,1.),action,progress)
+		rig.animate(dt,moving,clampf(float(g.x),0.,1.),action,progress,pace)
 		if phase in ["drink","push"]:
 			if not held.has(id):held[id]=new_cup(person,false);held[id].scale=Vector3.ONE*.74
-			held[id].position=rig.position+rig.hand_position()+Vector3(0,.025,.025)
+			held[id].position=rig.transform*rig.hand_position()+Vector3(0,.025,.025)
 		elif held.has(id):
 			held[id].queue_free();held.erase(id)
 	for id in actors.keys():
@@ -260,15 +269,20 @@ func sync_lanes(game_state:ModernLaneState,dt:float):
 		accents[lane].albedo_color=c;accents[lane].emission=c
 		accents[lane].emission_energy_multiplier=1.1 if lane==game_state.selected else .25
 	var target:Vector3=bartender_point(game_state.selected,game_state.player_pos)
+	var prior:Vector3=bartender.position
 	if player_lane<0 or dt<=0.:bartender.position=target
-	else:bartender.position=bartender.position.lerp(target,1.-exp(-dt*24.))
-	var moving:bool=bartender.position.distance_to(target)>.07 or game_state.walk_dir!=0
-	var yaw:float=-.55 if game_state.walk_dir==1 else (.50 if game_state.walk_dir==-1 else -.55)
-	bartender.rotation.y=lerp_angle(bartender.rotation.y,yaw,1.-exp(-maxf(.04,dt)*14.))
+	else:bartender.position=prior.lerp(target,1.-exp(-dt*24.))
+	var travel:Vector3=Vector3.ZERO if player_lane<0 or dt<=0. else bartender.position-prior
+	var moving:bool=travel.length()>.006 and dt>0.
 	var pouring:bool=game_state.pouring or serve_anim>0.
-	bartender_rig.animate(dt,moving,1.,"serve" if pouring else "",.19 if game_state.pouring else .28)
+	# Walk along the selected rail or turn into the next aisle;
+	# stationary bartender faces the customer end of the counter.
+	if moving:bartender.rotation.y=atan2(travel.x,travel.z)
+	else:bartender.rotation.y=-PI/2.
+	var pace:float=clampf(travel.length()/maxf(dt,.001)/1.65,.35,2.15)
+	bartender_rig.animate(dt,moving,1.,"serve" if pouring else "",.19 if game_state.pouring else .28,pace)
 	player_glass.visible=pouring
-	player_glass.position=bartender_rig.position+bartender_rig.hand_position()+Vector3(0,.045,0)
+	player_glass.position=bartender_rig.transform*bartender_rig.hand_position()+Vector3(0,.045,0)
 	serve_anim=maxf(0.,serve_anim-dt);player_lane=game_state.selected
 
 func set_quality(high:bool):
