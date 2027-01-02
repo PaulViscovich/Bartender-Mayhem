@@ -69,6 +69,7 @@ var figure_size: Vector2 = Vector2(0.8, 2.4)
 var joints: Vector4 = Vector4(.20, .39, .56, .51)
 # Preserves 3 materials and 3 direct root subtrees (BodyRoot, HeadRoot, LegsRoot) for CI compatibility.
 var materials: Array[ShaderMaterial] = []
+var playfield_readability:float=-1.
 var mesh_nodes: Array[MeshInstance3D] = []
 
 var body_root: Node3D
@@ -738,6 +739,11 @@ static func _build_rig(art:Texture2D,height:float,theme:int,variant:int)->Dictio
 	rig_cache[key] = entry
 	return entry
 
+func set_playfield_readability(value:float):
+	if is_equal_approx(value,playfield_readability):return
+	playfield_readability=value
+	for mat in materials:mat.set_shader_parameter("playfield_readability",value)
+
 func setup(art: Texture2D, height: float, theme: int, variant: int, actor_id: int):
 	texture = art
 	joints = JOINTS[theme * 2 + variant]
@@ -756,6 +762,7 @@ func setup(art: Texture2D, height: float, theme: int, variant: int, actor_id: in
 	var rim: Color = v_accent.lerp(v_light, 0.45)
 
 	materials.clear()
+	playfield_readability=-1.
 	mesh_nodes.clear()
 	for _slot in range(3):
 		var mat := ShaderMaterial.new()

@@ -32,6 +32,14 @@ var bar_width:float=RAIL_BASE
 var lane_spacing:float=LANE_GAP
 var portrait_layout:bool=false
 const PHONE_SPAN:float=14.0
+# Modern portrait needs room for a real rear wall and for the full
+# projected silhouettes behind the first counter. Keep the fourth
+# row and rail width in their old places; redistribute the top rows.
+const PHONE_FIRST_RAIL_CENTER:float=.305
+const PHONE_RAIL_STEP:float=.18
+const PHONE_ACTOR_SCALE:float=1.22
+const BACKBAR_FRONT_Z:float=-6.15
+const PHONE_HEAD_CLEARANCE:float=.027
 var pool_full:Array[Node3D]=[]
 var pool_empty:Array[Node3D]=[]
 var pool_tip:Array[Node3D]=[]
@@ -50,6 +58,8 @@ var roof_decor:Node3D
 var backbar:ModernVenueDressing
 var side_lounges:Array[ModernVenueDressing]=[]
 
+func render_actor_scale()->float:return PHONE_ACTOR_SCALE if portrait_layout else ACTOR_SCALE
+func actor_readability()->float:return 1.0 if portrait_layout else .32
 func lane_z(lane:int)->float:return (float(lane)-1.5)*lane_spacing
 func rail_x(x:float)->float:return bar_width*(.5-x)
 func rail_point(lane:int,x:float)->Vector3:return Vector3(rail_x(x),BAR_HEIGHT+.035,lane_z(lane))
@@ -197,13 +207,13 @@ func frame_camera(s:Vector2):
 	if portrait_layout:
 		camera.size=PHONE_SPAN/aspect
 		bar_width=PHONE_SPAN*RetroBoard.PHONE_RAIL_FRACTION
-		var step:float=RetroBoard.PHONE_LANE_STEP
+		var step:float=PHONE_RAIL_STEP
 		# Limit sideways projection drift so entrances and tap-side
 		# bodies always stay inside the screen, even at 21:9 aspect.
 		lane_spacing=step*camera.size/sin(pitch)
 		camera_yaw=-minf(deg_to_rad(5.5),atan2(.38,1.5*lane_spacing))
 		lane_spacing/=cos(camera_yaw)
-		var center:float=RetroBoard.PHONE_FIRST_CENTER+1.5*step
+		var center:float=PHONE_FIRST_RAIL_CENTER+1.5*step
 		target=Vector3(.10,BAR_HEIGHT+.035+(center-.5)*camera.size/cos(pitch),0.)
 	else:
 		lane_spacing=LANE_GAP
@@ -216,6 +226,19 @@ func frame_camera(s:Vector2):
 	camera.look_at(target)
 	var span:float=camera.size*aspect
 	var rear_shift:float=-1.5*(lane_spacing-LANE_GAP)
+	if portrait_layout:
+		# Project the highest standing customer against the frontmost
+		# cabinet foot. Set the physical wall gap from the camera rather
+		# than just attaching the shelves to the first rail.
+		var head_y:float=PatronRig.standard_height(0)*PHONE_ACTOR_SCALE+.08
+		var required:float=(head_y*cos(pitch)+camera.size*PHONE_HEAD_CLEARANCE)/(sin(pitch)*cos(camera_yaw))+.35
+		var current_gap:float=guest_point(0,.5).z-(BACKBAR_FRONT_Z+rear_shift)
+		rear_shift-=maxf(0.,required-current_gap)
+	if is_instance_valid(floor_surface):
+		floor_surface.set_shader_parameter("readability",.86 if portrait_layout else 0.)
+	if is_instance_valid(bartender):
+		bartender.scale=Vector3.ONE*render_actor_scale()
+	if is_instance_valid(bartender_rig):bartender_rig.set_playfield_readability(actor_readability())
 	var xs:float=bar_width/RAIL_BASE
 	for lane in range(rails.size()):
 		rails[lane].scale.x=xs
@@ -366,7 +389,7 @@ func update_guests(game_state:RetroRushState,dt:float):
 		var fresh:bool=not actors.has(id)
 		if fresh:actors[id]=make_patron({"id":id,"patron":g.kind})
 		var person:Node3D=actors[id]
-		person.scale=Vector3.ONE*ACTOR_SCALE
+		person.scale=Vector3.ONE*render_actor_scale()
 		var target:Vector3=guest_point(g.lane,g.x)
 		var travel:Vector3=Vector3.ZERO if fresh or dt<=0. else target-person.position
 		person.position=target
@@ -382,6 +405,7 @@ func update_guests(game_state:RetroRushState,dt:float):
 		var rig:PatronRig=person.get_node("RenderedPatron")
 		# Slightly fuller front-to-back volume for the true side-on view.
 		rig.scale.z=1.35
+		rig.set_playfield_readability(actor_readability())
 		var pace:float=clampf(travel.length()/maxf(dt,.001)/1.65,.35,2.15)
 		var action:String=""
 		var progress:float=0.

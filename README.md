@@ -1,6 +1,6 @@
-# Last Call: Bartender Mayhem · v0.5.9
+# Last Call: Bartender Mayhem · v0.6.0
 
-Portrait revision: both game modes share an expanded four-counter phone layout, with longer rails, more even row spacing, larger thumb controls, and safe-area-aware HUD. OG landscape now also uses centered, capped counter lengths and gentle taper, with larger sprites and room dressing in the side areas. Modern framing and simulation timing are unchanged.
+Portrait revision: both game modes share an expanded four-counter phone layout, with longer rails, more even row spacing, larger thumb controls, and safe-area-aware HUD. OG landscape now also uses centered, capped counter lengths and gentle taper, with larger sprites and room dressing in the side areas. Modern portrait leaves a full visible walking aisle in front of the rear shelves; the row positions and shelf setback follow the projected character height, with slightly larger patrons, calmer flooring and subtle silhouette lighting. The directional controls use image icons instead of WebView-dependent font glyphs. Simulation timing is unchanged.
 PAVSoftworks original fast-paced cocktail-service arcade game for Android and web, built in Godot 4.8.
 
 ## Eight venues, each with a distinct original soundtrack

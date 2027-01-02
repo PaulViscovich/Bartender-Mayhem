@@ -1,5 +1,8 @@
 # Development handoff
 
+## 2027-01-01 — v0.6.0 rear-row visibility and portable controls
+Modern portrait reserves a dedicated rear walking aisle; the first counter is lowered and rows redistributed without changing rail widths or the fourth row. Backbar and wall setback are determined by camera projection and maximum character height; portrait rigs are 1.22× vs 1.10×, with a subtle shader-based fill/rim and quieter floor contrast. Landscape geometry and OG layout unchanged. Shared direction buttons now use generated image icons rather than missing Unicode glyphs on Android WebView. Updated modern_lane_room.gd, modern_floor.gdshader, patron_motion.gdshader, patron_rig.gd, retro_arcade.gd, main.gd, export presets, Actions, README and HANDOFF. Regression tests check projected head-to-shelf clearance, actor clipping, rotation, playable controls, and preview all four rows occupied; physical Android browser test still pending.
+
 ## 2027-01-01 — v0.5.9 compact OG landscape
 OG landscape rail length is capped by the visible board height (1.40×) plus a 76% width ceiling; all four rows are centered with a gentle 2.7% taper per row. The side areas receive subtle original venue wall bays; lane numbers and active bracket follow the rails. OG portrait, modern mode, controls, simulation, audio, progression, and assets remain intact. Updated retro_board.gd, main.gd, export presets, Actions workflow, README and HANDOFF. Regression tests cover landscape cap, centered rails, taper, rail selection, clipping and ultrawide safe areas; physical phone testing still pending.
 

@@ -160,6 +160,12 @@ func _ready():
 			modern.simulate=true
 			for i in range(11):
 				mstate.tick(.12);mboard.sync_scene(.12)
+			if "--row-visibility-preview" in args:
+				mstate.guests.clear();mstate.departing.clear()
+				mstate.spawn_guest(0,.28);mstate.spawn_guest(0,.72)
+				for lane in range(1,4):mstate.spawn_guest(lane,.45+.10*lane)
+				mstate.select_lane(1)
+				mboard.sync_scene(0.)
 			if "--collectibles-preview" in args:
 				mstate.cups.append({"lane":1,"x":.36})
 				mstate.returns.append({"lane":2,"x":.58,"tip":false})
@@ -885,7 +891,7 @@ func modal_button(s:String,action:Callable,primary:bool=false):
 	var u:float=clampf(minf(size.x,size.y)/720.0,.55,1.8)
 	var b=button(s,action,primary);font(b,18*u);b.custom_minimum_size.y=38*u;modal_content.add_child(b)
 func show_help():
-	modal_start("help","Behind the bar","1. Tap a counter or use ▲/▼ to switch lanes.\n2. Tap SERVE to slide a drink toward a customer.\n3. Catch empty glasses returning toward you. Hold ◀/▶ to move along a counter.\nDo not let drinks fall or customers reach the tap. Clear each level to visit the next bar. After all eight, the circuit repeats faster.\nKeyboard: arrows/WASD, 1–4, Space or Enter.\nPractice has no strikes. Serving style can be changed while paused.")
+	modal_start("help","Behind the bar","1. Tap a counter or use the up/down arrows to switch lanes.\n2. Tap SERVE to slide a drink toward a customer.\n3. Catch empty glasses returning toward you. Hold the left/right arrows to move along a counter.\nDo not let drinks fall or customers reach the tap. Clear each level to visit the next bar. After all eight, the circuit repeats faster.\nKeyboard: arrows/WASD, 1–4, Space or Enter.\nPractice has no strikes. Serving style can be changed while paused.")
 	modal_button("GOT IT",close_modal,true);layout_modal()
 func volume_row(label:String,bus:String,value:float):
 	var u:float=clampf(minf(size.x,size.y)/720.0,.75,1.8)
@@ -1602,8 +1608,16 @@ func test_modern_lanes():
 			if b.portrait_layout:
 				var fraction:float=absf(b.screen_point(lane,0.).x-b.screen_point(lane,1.).x)/b.size.x
 				assert(fraction>.72 and fraction<.77,"Portrait full width rail "+str(sz)+" "+str(fraction))
-				assert(absf(pt.y/b.size.y-(RetroBoard.PHONE_FIRST_CENTER+lane*RetroBoard.PHONE_LANE_STEP))<.025,"Portrait consistent lane rows "+str(sz)+" "+str(pt/b.size))
+				assert(absf(pt.y/b.size.y-(room.PHONE_FIRST_RAIL_CENTER+lane*room.PHONE_RAIL_STEP))<.025,"Portrait consistent lane rows "+str(sz)+" "+str(pt/b.size))
 				assert(is_equal_approx(room.camera.size*aspect,room.PHONE_SPAN))
+				for x in [0.,.5,1.]:
+					var top:Vector3=room.guest_point(0,x)+Vector3(0.,PatronRig.standard_height(0)*room.render_actor_scale()+.08,-.35)
+					var cabinet:=Vector3(top.x,0.,room.backbar.position.z+room.BACKBAR_FRONT_Z)
+					var top_y:float=room.camera.unproject_position(top).y
+					var cabinet_y:float=room.camera.unproject_position(cabinet).y
+					assert((top_y-cabinet_y)/float(b.scene_view.size.y)>.020,"Clear floor behind rear-row patron "+str(sz)+" clearance "+str((top_y-cabinet_y)/float(b.scene_view.size.y)))
+				assert(room.render_actor_scale()>room.ACTOR_SCALE)
+				assert(room.floor_surface.get_shader_parameter("readability")>.8)
 			else:
 				assert(room.camera.size<old_size and room.ACTOR_SCALE>1.,"Larger graphics and closer framing")
 				assert(room.bar_width<prior_width,"Counter shorter than v0.5.3")
@@ -1622,7 +1636,8 @@ func test_modern_lanes():
 				# Character bounds, not just the countertop, must stay in
 				# view even on ultrawide phones. Check both guest and player.
 				for base in [b.room.guest_point(lane,x),b.room.bartender_point(lane,x),Vector3(room.service_aisle_x(),0.,server.z)]:
-					for corner in [Vector3(-.37,0.,-.28),Vector3(.37,0.,.28),Vector3(-.37,2.55,-.28),Vector3(.37,2.55,.28)]:
+					var top_y:float=PatronRig.standard_height(0)*room.render_actor_scale()+.08 if b.portrait_layout else 2.55
+					for corner in [Vector3(-.37,0.,-.28),Vector3(.37,0.,.28),Vector3(-.37,top_y,-.35),Vector3(.37,top_y,.35)]:
 						var projected:Vector2=b.room.camera.unproject_position(base+corner)*b.size/Vector2(b.scene_view.size)
 						assert(clip.has_point(projected),"Modern character clipped "+str(sz)+" lane "+str(lane)+" base "+str(base)+" projected "+str(projected))
 		assert(modern.pour_button.position.x>modern.footer.size.x*.5)
@@ -1852,7 +1867,10 @@ func test_retro():
 		assert(retro.left_button.position.x<retro.up_button.position.x and retro.right_button.position.x>retro.up_button.position.x)
 		assert(retro.lane_group.get_rect().end.x<retro.serve_group.position.x)
 		assert(retro.pour_button.position.x>retro.footer.size.x*.5 and retro.pour_button.size.y>=retro.up_button.size.y*1.8)
-		assert(retro.left_button.text=="◀" and retro.right_button.text=="▶" and retro.pour_button.text=="SERVE")
+		for arrow in [retro.up_button,retro.down_button,retro.left_button,retro.right_button]:
+			assert(arrow.text=="" and arrow.icon!=null and arrow.icon.get_size()==Vector2(64,64),"Font-independent direction icon")
+			assert(arrow.get_theme_constant("icon_max_width")>=16)
+		assert(retro.pour_button.text=="SERVE")
 	layout()
 	# Two independent fingers: the lane key can remain held while a
 	# second finger starts and releases a full serving on that lane.

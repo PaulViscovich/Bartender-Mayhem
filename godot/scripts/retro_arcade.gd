@@ -59,6 +59,29 @@ func new_button(value:String,action:Callable,primary:bool=false,warm:bool=false)
 	b.add_theme_color_override("font_pressed_color",INK)
 	b.pressed.connect(action)
 	return b
+# Real texture arrows, not font glyphs. Some Android WebViews substitute
+# missing Unicode symbols with hex-boxes; the icon uses only image pixels.
+func direction_button(direction:Vector2i,action:Callable,warm:bool=false)->Button:
+	var b:=new_button("",action,false,warm)
+	var image:=Image.create_empty(64,64,false,Image.FORMAT_RGBA8)
+	image.fill(Color(1.,1.,1.,0.))
+	for y in range(64):
+		for x in range(64):
+			var p:=Vector2(float(x)-31.5,float(y)-31.5)
+			var forward:float=p.dot(Vector2(direction))
+			var sideways:float=absf(p.dot(Vector2(-direction.y,direction.x)))
+			var edge:float=minf(24.-forward, minf(forward+24.,(24.-forward)*.55-sideways))
+			var a:float=clampf(edge+.5,0.,1.)
+			if a>0.:image.set_pixel(x,y,Color(1.,1.,1.,a))
+	b.icon=ImageTexture.create_from_image(image)
+	b.expand_icon=true
+	b.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	b.vertical_icon_alignment=VERTICAL_ALIGNMENT_CENTER
+	b.add_theme_color_override("icon_normal_color",INK)
+	b.add_theme_color_override("icon_hover_color",GOLD if warm else AQUA)
+	b.add_theme_color_override("icon_pressed_color",INK)
+	b.add_theme_color_override("icon_hover_pressed_color",INK)
+	return b
 func create_board()->RetroBoard:return RetroBoard.new()
 func _ready():
 	var bg:=ColorRect.new();bg.color=Color("#0a0f20");bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);bg.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(bg)
@@ -75,10 +98,10 @@ func _ready():
 	board.lane_tapped.connect(select)
 	lane_group=Panel.new();lane_group.mouse_filter=Control.MOUSE_FILTER_IGNORE;lane_group.add_theme_stylebox_override("panel",style(Color("#171f35"),Color("#2e3e5c")));footer.add_child(lane_group)
 	serve_group=Panel.new();serve_group.mouse_filter=Control.MOUSE_FILTER_IGNORE;serve_group.add_theme_stylebox_override("panel",style(Color("#142d30"),Color("#375e58")));footer.add_child(serve_group)
-	up_button=new_button("▲",func():move(-1));footer.add_child(up_button)
-	down_button=new_button("▼",func():move(1));footer.add_child(down_button)
-	left_button=new_button("◀",func():pass,false,true);footer.add_child(left_button)
-	right_button=new_button("▶",func():pass,false,true);footer.add_child(right_button)
+	up_button=direction_button(Vector2i(0,-1),func():move(-1));footer.add_child(up_button)
+	down_button=direction_button(Vector2i(0,1),func():move(1));footer.add_child(down_button)
+	left_button=direction_button(Vector2i(-1,0),func():pass,true);footer.add_child(left_button)
+	right_button=direction_button(Vector2i(1,0),func():pass,true);footer.add_child(right_button)
 	up_button.tooltip_text="Previous counter";down_button.tooltip_text="Next counter"
 	left_button.tooltip_text="Move left";right_button.tooltip_text="Move right"
 	left_button.button_down.connect(func():walk(1));left_button.button_up.connect(func():stop_walk(1))
@@ -146,7 +169,7 @@ func layout_in(area:Rect2,whole:Vector2):
 	at(lane_group,Rect2(pad-inset,pad-inset,movement_w+2*inset,bh+2*inset))
 	at(serve_group,Rect2(serve_x-inset,pad-inset,serve_w+2*inset,bh+2*inset))
 	for b in [up_button,down_button,left_button,right_button]:
-		fit(b,minf(arrow_h*.65,arrow_w*.64),arrow_w)
+		b.add_theme_constant_override("icon_max_width", maxi(16,roundi(minf(arrow_h*.70,arrow_w*.70))))
 	at(left_button,Rect2(pad,pad,arrow_w,bh))
 	at(up_button,Rect2(center_x,pad,arrow_w,arrow_h))
 	at(down_button,Rect2(center_x,pad+arrow_h+gap,arrow_w,arrow_h))

@@ -16,6 +16,7 @@ uniform vec3 garment_color : source_color = vec3(0.24, 0.20, 0.17);
 uniform vec2 crown_uv = vec2(0.50, 0.045);
 uniform float roughness_val = 0.68;
 uniform float metallic_val = 0.05;
+uniform float playfield_readability = 0.0;
 
 varying vec3 v_meta;
 varying vec2 v_uv;
@@ -79,12 +80,17 @@ void fragment() {
 		col = mix(col, back_target, back_blend);
 	}
 
-	ALBEDO = col * tint.rgb;
+	vec3 base_col = col * tint.rgb;
+	// Gentle neutral fill retains costume texture and skin tone while
+	// pulling a dark silhouette out of the venue palette.
+	ALBEDO = mix(base_col, sqrt(max(base_col,vec3(0.0))), playfield_readability * 0.22);
 	ROUGHNESS = roughness_val;
 	METALLIC = metallic_val;
 	SPECULAR = 0.35;
 
 	float fresnel = pow(1.0 - clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0), 3.3);
-	EMISSION = rim_color * fresnel * 0.13;
+	EMISSION = rim_color * fresnel * 0.13
+		+ vec3(0.70,0.84,1.0) * fresnel * playfield_readability * 0.25
+		+ base_col * playfield_readability * 0.045;
 }
 
