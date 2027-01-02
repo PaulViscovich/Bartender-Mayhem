@@ -1800,7 +1800,7 @@ func test_retro():
 	assert(retro.active and retro.visible and shift.state=="retro")
 	assert(music_key=="retro" and music_player.stream!=null and music_player.stream.loop)
 	var r:RetroRushState=retro.game
-	var layouts:Array[Vector2]=[Vector2(360,640),Vector2(390,844),Vector2(412,915),Vector2(720,1280),Vector2(720,1600),Vector2(640,360),Vector2(1280,720),Vector2(1536,709)]
+	var layouts:Array[Vector2]=[Vector2(360,640),Vector2(390,844),Vector2(412,915),Vector2(720,1280),Vector2(720,1600),Vector2(640,360),Vector2(1280,720),Vector2(1536,709),Vector2(1920,720),Vector2(1024,768)]
 	for sz in layouts:
 		var area=Rect2(8,30,sz.x-16,sz.y-50)
 		retro.layout_in(area,sz)
@@ -1820,6 +1820,13 @@ func test_retro():
 				assert(fraction>=.70 and fraction<=.88,"OG full width portrait rail "+str(sz)+" "+str(fraction))
 				assert(absf(board.rail_y(lane,.5)/board.logical.y-(RetroBoard.PHONE_FIRST_CENTER+lane*RetroBoard.PHONE_LANE_STEP))<.065,"OG consistent rows "+str(sz)+" "+str(board.rail_y(lane,.5)/board.logical.y))
 				assert(retro.up_button.size.y>=42. and retro.pour_button.size.x>=88.,"Large portrait touch targets")
+			else:
+				var width:float=board.lane_end[lane]-board.lane_start[lane]
+				assert(width<=board.logical.y*board.WIDE_RAIL_HEIGHT_RATIO+.01,"Landscape rail has a fixed visual length cap")
+				assert(width/board.logical.x<=board.WIDE_RAIL_MAX_FRACTION+.001,"Landscape rail does not stretch edge to edge")
+				assert(absf((board.lane_start[lane]+board.lane_end[lane])*.5-board.logical.x*.5)<.01,"Centered arcade rail")
+				assert(width/(board.lane_end[3]-board.lane_start[3])>=.918,"Gentle landscape taper")
+				assert(board.closest_lane(board.rail_point(lane,.15)*board.px)==lane and board.closest_lane(board.rail_point(lane,.85)*board.px)==lane,"Both compact rail ends select the same lane")
 			assert(board.rail_point(lane,.5).is_equal_approx(board.rail_point(lane,0.).lerp(board.rail_point(lane,1.),.5)))
 			var board_clip:=Rect2(Vector2.ZERO,board.logical-Vector2(0.,15.))
 			for x in [0.,.5,1.]:

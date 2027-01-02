@@ -9,6 +9,11 @@ var game:RetroRushState
 const PHONE_FIRST_CENTER:float=.225
 const PHONE_LANE_STEP:float=.205
 const PHONE_RAIL_FRACTION:float=.75
+# Landscape keeps the same compact physical playfield at wider aspect
+# ratios. Extra horizontal pixels belong to room dressing, not travel.
+const WIDE_RAIL_HEIGHT_RATIO:float=1.40
+const WIDE_RAIL_MAX_FRACTION:float=.76
+const WIDE_TAPER_PER_ROW:float=.027
 var portrait_layout:bool=false
 var px:float=1.
 var logical:=Vector2(480,220)
@@ -99,15 +104,18 @@ func prepare_geometry():
 			lane_end[lane]=logical.x-margin-depth*logical.x*.013
 			rail_rise[lane]=minf(lane_height*.14,logical.x*(.020+.003*lane))
 		else:
-			lane_start[lane]=margin+depth*logical.x*.041
-			lane_end[lane]=logical.x-margin-depth*logical.x*.057
-			rail_rise[lane]=minf(lane_height*.20,logical.x*(.025+.008*lane))
+			var span:float=minf(logical.x*WIDE_RAIL_MAX_FRACTION,logical.y*WIDE_RAIL_HEIGHT_RATIO)
+			span=minf(span,logical.x-2.*margin)
+			var width:float=span*(1.-depth*WIDE_TAPER_PER_ROW)
+			lane_start[lane]=(logical.x-width)*.5
+			lane_end[lane]=(logical.x+width)*.5
+			rail_rise[lane]=minf(lane_height*.16,width*(.022+.003*lane))
 func _gui_input(event:InputEvent):
 	var hit:bool=(event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT) or (event is InputEventScreenTouch and event.pressed)
 	if hit:
 		prepare_geometry()
 		var lane:int=floori((event.position.y/px-lane_top)/lane_height)
-		if portrait_layout and event.position.y/px>=29. and event.position.y/px<logical.y-15.:
+		if event.position.y/px>=(29. if portrait_layout else lane_top) and event.position.y/px<logical.y-15.:
 			lane=closest_lane(event.position)
 		if lane>=0 and lane<RetroRushState.LANES:
 			lane_tapped.emit(lane);accept_event()
@@ -145,7 +153,7 @@ func rail_y(lane:int,position:float=.5)->float:
 func rail_point(lane:int,position:float)->Vector2:
 	return Vector2(x_at(lane,position),rail_y(lane,position))
 func sprite_unit()->float:
-	return clampf(lane_height/24.,1.0,2.65 if portrait_layout else 2.25)
+	return clampf(lane_height/(24. if portrait_layout else 22.5),1.0,2.65 if portrait_layout else 2.25)
 func counter_depth(lane:int)->float:
 	var d:float=maxf(5.,lane_height*(.14+.008*lane))
 	return minf(d,12.+.6*lane) if portrait_layout else d
@@ -242,6 +250,45 @@ func marquee(room:Dictionary):
 			3: # airlock lights
 				rect(side-2,8,4,3,room.trim)
 				rect(side-2,14,4,4,room.detail)
+func landscape_wing(room:Dictionary,x:float,width:float,top:float,bottom:float):
+	if width<43.:return
+	var pad:float=9.
+	var height:float=bottom-top
+	var left:float=x+pad
+	var w:float=width-2.*pad
+	var wall:Color=room.wall.darkened(.25)
+	var edge:Color=room.wall.lightened(.12)
+	var trim:Color=room.trim.darkened(.64)
+	# Recessed wall bays remain muted, so the action is unmistakable.
+	rect(left,top+7.,w,height-14.,room.wall.darkened(.48))
+	rect(left+2.,top+9.,w-4.,height-18.,wall)
+	rect(left+2.,top+9.,w-4.,2.,trim)
+	rect(left+2.,bottom-11.,w-4.,2.,trim)
+	var bay_w:float=minf(w-10.,68.)
+	var cx:float=left+w*.5
+	for j in range(3):
+		var by:float=top+15.+float(j)*(height-29.)/3.
+		var bh:float=(height-41.)/3.
+		var bx:float=cx-bay_w*.5
+		rect(bx,by,bay_w,bh,room.wall.darkened(.44))
+		rect(bx+2.,by+2.,bay_w-4.,bh-4.,wall)
+		rect(bx+2.,by+2.,bay_w-4.,1.,edge)
+		match game.room_index():
+			0: # quiet woodwork and a small lantern in each bay
+				for k in range(3):rect(bx+bay_w*(k+1.)/4.,by+5.,1.,bh-10.,edge.darkened(.22))
+				rect(cx-3.,by+bh*.32,6.,bh*.36,trim)
+				rect(cx-5.,by+bh*.29,10.,2.,room.wall.darkened(.54))
+			1: # recessed sports-room display, no misleading scores
+				rect(bx+5.,by+5.,bay_w-10.,bh-10.,room.floor.darkened(.3))
+				for k in range(3):rect(bx+9.,by+8.+k*5.,maxf(3.,bay_w-18.),1.,room.detail.darkened(.57))
+			2: # side speaker cabinets
+				for k in range(2):
+					var sy:float=by+bh*(.30+.40*k)
+					draw_circle(Vector2(cx,sy),minf(7.,bh*.16),room.wall.darkened(.62),true,-1.,false)
+					draw_circle(Vector2(cx,sy),minf(3.,bh*.07),room.detail.darkened(.55),true,-1.,false)
+			3: # low-lit airlock controls
+				rect(bx+5.,by+5.,bay_w-10.,bh-10.,room.floor.darkened(.35))
+				for k in range(3):rect(cx-7.+k*6.,by+bh*.45,3.,4.,room.detail.darkened(.57))
 func scenery(room:Dictionary):
 	rect(0,0,logical.x,logical.y,room.wall.darkened(.42))
 	rect(0,0,logical.x,29,room.wall)
@@ -253,11 +300,16 @@ func scenery(room:Dictionary):
 	var front_y:float=logical.y-15.
 	var back_l:float=maxf(0.,lane_start[0]-14.)
 	var back_r:float=minf(logical.x,lane_end[0]+14.)
-	poly([Vector2(back_l,back_y),Vector2(back_r,back_y),Vector2(logical.x,front_y),Vector2(0.,front_y)],room.floor)
-	poly([Vector2(0.,back_y),Vector2(back_l,back_y),Vector2(0.,front_y)],room.wall)
-	poly([Vector2(back_r,back_y),Vector2(logical.x,back_y),Vector2(logical.x,front_y)],room.wall.darkened(.18))
-	draw_line(Vector2(back_l,back_y),Vector2(0.,front_y),room.detail.darkened(.18),2.,false)
-	draw_line(Vector2(back_r,back_y),Vector2(logical.x,front_y),room.detail.darkened(.18),2.,false)
+	var front_l:float=0. if portrait_layout else maxf(0.,lane_start[3]-25.)
+	var front_r:float=logical.x if portrait_layout else minf(logical.x,lane_end[3]+28.)
+	poly([Vector2(back_l,back_y),Vector2(back_r,back_y),Vector2(front_r,front_y),Vector2(front_l,front_y)],room.floor)
+	poly([Vector2(0.,back_y),Vector2(back_l,back_y),Vector2(front_l,front_y),Vector2(0.,front_y)],room.wall)
+	poly([Vector2(back_r,back_y),Vector2(logical.x,back_y),Vector2(logical.x,front_y),Vector2(front_r,front_y)],room.wall.darkened(.18))
+	draw_line(Vector2(back_l,back_y),Vector2(front_l,front_y),room.detail.darkened(.18),2.,false)
+	draw_line(Vector2(back_r,back_y),Vector2(front_r,front_y),room.detail.darkened(.18),2.,false)
+	if not portrait_layout:
+		landscape_wing(room,0.,front_l,back_y,front_y)
+		landscape_wing(room,front_r,logical.x-front_r,back_y,front_y)
 	# Floor stripes stay subtle so cups and faces always read clearly.
 	for lane in range(RetroRushState.LANES):
 		var top:float=lane_top+lane_height*lane
@@ -341,11 +393,13 @@ func draw_counter(room:Dictionary,lane:int):
 	if imminent:marker=CYAN if active else (GOLD if int(game.clock*7.)%2==0 else room.trim.darkened(.5))
 	draw_line(catch_pos+Vector2(-6.,-2.),catch_pos+Vector2(6.,-2.),marker,2.,false)
 	draw_line(right+Vector2(7.,-4.),right+Vector2(7.,face+2.),marker,2.,false)
-	txt(str(lane+1),4,top+12,7,marker)
+	var label_x:float=4. if portrait_layout else maxf(4.,left.x-23.)
+	txt(str(lane+1),label_x,top+12,7,marker if portrait_layout or active or imminent else room.trim.darkened(.26))
 	if active:
-		rect(logical.x-5,top+2,3,lane_height-4,CYAN)
-		rect(logical.x-13,top+2,10,2,CYAN)
-		rect(logical.x-13,top+lane_height-4,10,2,CYAN)
+		var bracket_x:float=logical.x-5. if portrait_layout else minf(logical.x-5.,right.x+26.)
+		rect(bracket_x,top+2,3,lane_height-4,CYAN)
+		rect(bracket_x-8.,top+2,10,2,CYAN)
+		rect(bracket_x-8.,top+lane_height-4,10,2,CYAN)
 func _draw():
 	if game==null:return
 	prepare_geometry()

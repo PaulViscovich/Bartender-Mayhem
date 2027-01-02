@@ -1,5 +1,8 @@
 # Development handoff
 
+## 2027-01-01 — v0.5.9 compact OG landscape
+OG landscape rail length is capped by the visible board height (1.40×) plus a 76% width ceiling; all four rows are centered with a gentle 2.7% taper per row. The side areas receive subtle original venue wall bays; lane numbers and active bracket follow the rails. OG portrait, modern mode, controls, simulation, audio, progression, and assets remain intact. Updated retro_board.gd, main.gd, export presets, Actions workflow, README and HANDOFF. Regression tests cover landscape cap, centered rails, taper, rail selection, clipping and ultrawide safe areas; physical phone testing still pending.
+
 ## 2027-01-01 — v0.5.8 consistent portrait composition
 Both modes now share normalized portrait lane centers and a larger common control deck. Modern uses fixed horizontal world span and scaled row separation instead of shrinking the counter length to fit tall screens; OG uses gentler taper. The existing landscape framing, gameplay and audio are retained. Regression smoke tests cover 16:9 and tall phone safe areas.
 ## 2027-01-01 — v0.5.7 startup and venue-transition optimization
