@@ -1,6 +1,6 @@
-# Last Call · v0.6.4
+# Last Call · v0.6.5
 
-The shared Help card has scrollable Controls, Last Call and OG Arcade tabs, with actual rules, scoring, venues, touch/keyboard controls and serving options. Help and Info are linked from menus, settings, venue selection, OG setup, pause and result screens. The live gameplay HUD stays unchanged: pause to open them. Info and Help use the original PAVSoftworks logo from Kami Kazi Drive 2, the company motto and website.
+The shared Help card has scrollable Controls, Last Call and OG Arcade tabs, with actual rules, scoring, venues, touch/keyboard controls and serving options. Help and Info are linked from menus, settings, venue selection, OG setup, pause and result screens. The live gameplay HUD stays unchanged: pause to open them. Info and Help use the original PAVSoftworks logo from Kami Kazi Drive 2, the original stacked company wordmark (icon left, PAVSoftworks above the Remember motto on the right) and website.
 
 Branding is now Last Call throughout the Android label, web title, main menu, Info screen and release names. INFO displays the version and PAVSoftworks credits. The Android package ID, save filename, site URL and existing launcher artwork remain unchanged. Native desktop development checks for the previous user-data location if no new save exists.
 

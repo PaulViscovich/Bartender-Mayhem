@@ -1,5 +1,8 @@
 # Development handoff
 
+## 2027-01-01 — v0.6.5 correct studio branding lockup
+Both Info and Help use the existing official studio mark left of a stacked PAVSoftworks wordmark and Remember motto; Info adds the website and release version on the next line, matching the established Kami Kazi Drive 2 layout. The game title remains separate. Changed main.gd, project version, export presets, Actions, README and handoff. Original logo asset, gameplay, controls, help content and app identity unchanged. Local Godot import and full smoke suite pass; reference-card geometry verified at 360×640, 640×360, 720×1280 and 1280×720 (all three Help tabs and Info), with the logo to the left and the motto under the wordmark; deferred sizing keeps footer and scroll area inside the card. CI renders and physical phone installation remain to be checked.
+
 ## 2027-01-01 — v0.6.4 shared reference cards and studio branding
 One scrollable Help card with three tabs (Controls, Last Call and OG Arcade) covers real gameplay, controls, serving options, lives, scoring, tips, progression, audio and exit behavior. Added Help/Info to the venue picker, OG options, settings, both pause and results screens, and interlinked the reference cards. Back/Done returns to the origin, including paused gameplay, keeping the compact live HUD. Reused exact PAVSoftworks PNG from Kami-kazi-drive-2 (public/kkd2/pavsoftworks-logo.png, blob b35b32eab95f775af1d7508902bddf98e88b9a2a), company motto and website. No game rules changed. Changed main.gd, retro_options.gd, help_content.gd, branding art/import, project, presets, Actions, README, HANDOFF. New navigation, tab, pause and render checks; verify on Android.
 

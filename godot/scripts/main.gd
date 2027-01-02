@@ -985,12 +985,34 @@ func is_reference_open()->bool:
 func begin_reference(kind:String,title:String):
 	if not is_reference_open():reference_origin=overlay_kind if overlay.visible else ""
 	modal_start(kind,title)
+	# Game title and studio identification are separate. Keep the same logo
+	# lockup as the other PAVSoftworks games: mark left, name/motto right.
 	var u:float=clampf(minf(size.x,size.y)/720.,.75,1.8)
-	var title_label:Label=modal_content.get_child(0)
-	modal_content.remove_child(title_label)
-	var heading=HBoxContainer.new();heading.add_theme_constant_override("separation",roundi(12*u));modal_content.add_child(heading)
-	var logo=TextureRect.new();logo.texture=BRAND_LOGO;logo.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;logo.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;logo.custom_minimum_size=Vector2(62,62)*u if kind=="info" else Vector2(37,37)*u;heading.add_child(logo)
-	title_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL;heading.add_child(title_label)
+	var heading=HBoxContainer.new();heading.name="StudioBrand";heading.add_theme_constant_override("separation",roundi(12*u));modal_content.add_child(heading)
+	var logo_panel=PanelContainer.new();logo_panel.name="LogoPanel"
+	var logo_style=style(BG,BORDER,roundi(10*u));logo_style.set_content_margin_all(roundi(5*u));logo_panel.add_theme_stylebox_override("panel",logo_style)
+	logo_panel.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+	heading.add_child(logo_panel)
+	var logo=TextureRect.new();logo.texture=BRAND_LOGO;logo.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;logo.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.custom_minimum_size=Vector2(76,76)*u if kind=="info" else Vector2(56,56)*u
+	logo_panel.add_child(logo)
+	var wordmark=VBoxContainer.new();wordmark.name="Wordmark";wordmark.size_flags_horizontal=Control.SIZE_EXPAND_FILL;wordmark.alignment=BoxContainer.ALIGNMENT_CENTER
+	wordmark.add_theme_constant_override("separation",roundi(2*u));heading.add_child(wordmark)
+	var company=text_label("PAVSoftworks",roundi((28 if kind=="info" else 23)*u),INK)
+	company.name="Company";wordmark.add_child(company)
+	var motto=text_label(BRAND_MOTTO,roundi((17 if kind=="info" else 15)*u),MUTED)
+	motto.name="Motto";motto.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;wordmark.add_child(motto)
+	if kind=="info":
+		var version:String=str(ProjectSettings.get_setting("application/config/version",""))
+		var website=text_label("PAVSoftworks.com  ·  Version "+version,roundi(15*u),CYAN)
+		website.name="Version";website.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;wordmark.add_child(website)
+
+func settle_reference_layout(scroller:ScrollContainer):
+	# Containers apply wrapped text minimum sizes on a deferred frame.
+	# Refit once those sizes settle, including when switching Help/Info.
+	await get_tree().process_frame
+	if is_reference_open() and is_instance_valid(scroller) and scroller==reference_scroll:
+		layout_modal()
 
 func reference_scroller():
 	reference_scroll=ScrollContainer.new()
@@ -1035,13 +1057,12 @@ func close_reference():
 func show_info():
 	begin_reference("info","LAST CALL")
 	reference_scroller()
-	var version:String=str(ProjectSettings.get_setting("application/config/version",""))
-	reference_section("PAVSoftworks",BRAND_MOTTO+"\nVersion "+version+"  •  Android & Web")
-	reference_section("About the game","Original modern 3D and OG retro bartending arcade. Eight modern venues with original artwork, music and sound effects. Built with Godot 4.8.")
+	reference_section("About the game","Original modern 3D and OG retro bartending arcade for Android and web. Eight modern venues with original artwork, music and sound effects. Built with Godot 4.8.")
 	reference_section("Copyright","© 2026–2027 PAVSoftworks. All rights reserved.\nPAVSoftworks.com")
 	var website=button("VISIT PAVSOFTWORKS.COM",func():OS.shell_open("https://pavsoftworks.com"));font(website,16);website.custom_minimum_size.y=40;reference_body.add_child(website)
 	reference_button_row("HELP",show_help,"DONE",close_reference,true)
 	layout_modal()
+	settle_reference_layout(reference_scroll)
 
 func show_help():
 	begin_reference("help","HOW TO PLAY")
@@ -1055,6 +1076,7 @@ func show_help():
 	reference_button_row("INFO",show_info,"DONE",close_reference,true)
 	set_help_page(2 if retro.active or retro_options.visible else (1 if modern.active or venue_picker.visible else 0))
 	layout_modal()
+	settle_reference_layout(reference_scroll)
 
 func set_help_page(index:int):
 	help_page=clampi(index,0,HELP_CONTENT.PAGES.size()-1)
@@ -1618,11 +1640,17 @@ func run_smoke_test():
 	menu_info.pressed.emit()
 	assert(overlay.visible and overlay_kind=="info")
 	assert(BRAND_LOGO.get_width()==256 and "Eazy Being Eazy" in BRAND_MOTTO)
-	assert(str(ProjectSettings.get_setting("application/config/version")) in reference_body.get_child(1).text)
+	var brand:HBoxContainer=modal_content.get_node("StudioBrand")
+	assert(brand.get_child(0).get_child(0).texture==BRAND_LOGO)
+	assert(brand.get_node("Wordmark/Company").text=="PAVSoftworks")
+	assert(brand.get_node("Wordmark/Motto").text==BRAND_MOTTO)
+	assert(str(ProjectSettings.get_setting("application/config/version")) in brand.get_node("Wordmark/Version").text)
 	_notification(NOTIFICATION_WM_GO_BACK_REQUEST)
 	assert(not overlay.visible and exit_deadline==0 and menu.visible)
 	menu_help.pressed.emit()
 	assert(overlay_kind=="help" and help_tabs.size()==3)
+	assert(modal_content.get_node("StudioBrand/Wordmark/Company").text=="PAVSoftworks")
+	assert(modal_content.get_node("StudioBrand/Wordmark/Motto").text==BRAND_MOTTO)
 	for i in range(3):
 		help_tabs[i].pressed.emit()
 		assert(help_page==i and reference_body.get_child_count()==2*HELP_CONTENT.PAGES[i].size())
