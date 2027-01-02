@@ -1,5 +1,8 @@
 # Development handoff
 
+## 2027-01-01 — v0.6.4 shared reference cards and studio branding
+One scrollable Help card with three tabs (Controls, Last Call and OG Arcade) covers real gameplay, controls, serving options, lives, scoring, tips, progression, audio and exit behavior. Added Help/Info to the venue picker, OG options, settings, both pause and results screens, and interlinked the reference cards. Back/Done returns to the origin, including paused gameplay, keeping the compact live HUD. Reused exact PAVSoftworks PNG from Kami-kazi-drive-2 (public/kkd2/pavsoftworks-logo.png, blob b35b32eab95f775af1d7508902bddf98e88b9a2a), company motto and website. No game rules changed. Changed main.gd, retro_options.gd, help_content.gd, branding art/import, project, presets, Actions, README, HANDOFF. New navigation, tab, pause and render checks; verify on Android.
+
 ## 2027-01-01 — v0.6.3 Last Call identity and Info screen
 Standardized the user-facing name to Last Call, including launcher label, Godot project and generated browser title, menu, documentation, and release filenames. Removed the old subtitle and added INFO beside How to Play and Settings, with version, platform and PAVSoftworks credits. Existing app package ID, icon, save filename and web export entry path remain unchanged; native desktop migrates a previous save only when the new one is absent. Changed project.godot, export presets, main.gd, shader comment, Actions, README, AGENTS and HANDOFF. Added metadata and actual exported-label checks, Info navigation smoke test and portrait/landscape Info renders. Physical-device verification remains pending.
 

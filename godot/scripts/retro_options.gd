@@ -4,6 +4,8 @@ extends Control
 signal changed(level:int,fill_required:bool)
 signal play_requested
 signal back_requested
+signal help_requested
+signal info_requested
 const INK=Color("#fff0cf")
 const GOLD=Color("#ffca79")
 const CYAN=Color("#55e0bd")
@@ -26,6 +28,8 @@ var instant:Button
 var fill_desc:Label
 var play:Button
 var back:Button
+var help:Button
+var info:Button
 func skin(c:Color,edge:Color,radius:int=10)->StyleBoxFlat:
 	var b:=StyleBoxFlat.new();b.bg_color=c;b.border_color=edge;b.set_border_width_all(2);b.set_corner_radius_all(radius);b.set_content_margin_all(4);return b
 func label(value:String,col:Color,centered:bool=false)->Label:
@@ -60,6 +64,8 @@ func _ready():
 	instant=action("INSTANT SERVE",func():set_fill(false));card.add_child(instant)
 	fill_desc=label("",Color("#c4ccd4"),true);card.add_child(fill_desc)
 	back=action("BACK",func():back_requested.emit());card.add_child(back)
+	help=action("HELP",func():help_requested.emit());card.add_child(help)
+	info=action("INFO",func():info_requested.emit());card.add_child(info)
 	play=action("PLAY OG",func():play_requested.emit(),true);card.add_child(play)
 	hide()
 func set_choice(b:Button,selected:bool):
@@ -114,7 +120,10 @@ func layout_in(area:Rect2,whole:Vector2):
 	font_fit(hold,20*s,half);place(hold,Rect2(inset,y,half,row))
 	font_fit(instant,20*s,half);place(instant,Rect2(inset+half+gap,y,half,row));y+=row+gap*.5
 	font_fit(fill_desc,17*s,cw);place(fill_desc,Rect2(inset,y,cw,26*s));y+=26*s+gap*2
-	var bw:float=cw*.3
+	var bw:float=(cw-3*gap)*.20
+	var pw:float=cw-3*bw-3*gap
 	var bottom_row:float=maxf(36.,he-inset-y)
-	font_fit(back,20*s,bw);place(back,Rect2(inset,y,bw,bottom_row))
-	font_fit(play,21*s,cw-bw-gap);place(play,Rect2(inset+bw+gap,y,cw-bw-gap,bottom_row))
+	for i in range(3):
+		var b:Button=[back,help,info][i]
+		font_fit(b,18*s,bw);place(b,Rect2(inset+i*(bw+gap),y,bw,bottom_row))
+	font_fit(play,20*s,pw);place(play,Rect2(inset+3*(bw+gap),y,pw,bottom_row))

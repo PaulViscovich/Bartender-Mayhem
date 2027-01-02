@@ -113,6 +113,9 @@ jobs:
           xvfb-run -a -s "-screen 0 1600x1600x24" timeout 45s godot --path godot --resolution 1280x720 -- --preview="$PWD/previews/settings.png" --settings-preview --safe-preview
           xvfb-run -a -s "-screen 0 1600x1600x24" timeout 45s godot --path godot --resolution 1280x720 -- --preview="$PWD/previews/info-landscape.png" --info-preview --safe-preview
           xvfb-run -a -s "-screen 0 1600x1600x24" timeout 45s godot --path godot --resolution 720x1280 -- --preview="$PWD/previews/info-portrait.png" --info-preview --safe-preview
+          xvfb-run -a -s "-screen 0 1600x1600x24" timeout 45s godot --path godot --resolution 720x1280 -- --preview="$PWD/previews/help-controls-portrait.png" --help-preview --safe-preview
+          xvfb-run -a -s "-screen 0 1600x1600x24" timeout 45s godot --path godot --resolution 1280x720 -- --preview="$PWD/previews/help-modern-landscape.png" --help-preview --modern-help --safe-preview
+          xvfb-run -a -s "-screen 0 1600x1600x24" timeout 45s godot --path godot --resolution 720x1280 -- --preview="$PWD/previews/help-og-portrait.png" --help-preview --og-help --safe-preview
           xvfb-run -a -s "-screen 0 1600x1600x24" timeout 45s godot --path godot --resolution 720x1280 -- --preview="$PWD/previews/menu-portrait.png" --menu-preview --safe-preview
           xvfb-run -a -s "-screen 0 1600x1600x24" timeout 45s godot --path godot --resolution 1280x720 -- --preview="$PWD/previews/menu-landscape.png" --menu-preview --safe-preview
           xvfb-run -a -s "-screen 0 1600x1600x24" timeout 45s godot --path godot --resolution 720x1280 -- --preview="$PWD/previews/exit-portrait.png" --exit-preview --safe-preview
@@ -120,23 +123,23 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Last-Call-v0.6.3-previews
+          name: Last-Call-v0.6.4-previews
           path: previews/*.png
           if-no-files-found: warn
       - name: Export native Android APK
         run: |
           mkdir -p "$PWD/godot/build"
-          godot --headless --path godot --export-debug Android "$PWD/godot/build/Last-Call-v0.6.3.apk"
-          test -s godot/build/Last-Call-v0.6.3.apk
-          unzip -t godot/build/Last-Call-v0.6.3.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose godot/build/Last-Call-v0.6.3.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging godot/build/Last-Call-v0.6.3.apk > /tmp/last-call-badging.txt
-          grep -F "package: name='com.pavsoftworks.bartendermayhem' versionCode='33' versionName='0.6.3'" /tmp/last-call-badging.txt
+          godot --headless --path godot --export-debug Android "$PWD/godot/build/Last-Call-v0.6.4.apk"
+          test -s godot/build/Last-Call-v0.6.4.apk
+          unzip -t godot/build/Last-Call-v0.6.4.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose godot/build/Last-Call-v0.6.4.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging godot/build/Last-Call-v0.6.4.apk > /tmp/last-call-badging.txt
+          grep -F "package: name='com.pavsoftworks.bartendermayhem' versionCode='34' versionName='0.6.4'" /tmp/last-call-badging.txt
           grep -Fx "application-label:'Last Call'" /tmp/last-call-badging.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: Last-Call-v0.6.3-APK
-          path: godot/build/Last-Call-v0.6.3.apk
+          name: Last-Call-v0.6.4-APK
+          path: godot/build/Last-Call-v0.6.4.apk
           if-no-files-found: error
       - name: Export browser edition with the single-threaded WebGL renderer
         run: |
@@ -150,6 +153,6 @@ jobs:
           ls -lh godot/build/web
       - uses: actions/upload-artifact@v4
         with:
-          name: Last-Call-v0.6.3-Web
+          name: Last-Call-v0.6.4-Web
           path: godot/build/web/
           if-no-files-found: error

@@ -31,6 +31,8 @@ var venue_stripes:Array[ColorRect]=[]
 var picker_title:Label
 var picker_sub:Label
 var picker_back:Button
+var picker_help:Button
+var picker_info:Button
 var selected_mode:String="career"
 var overlay:Control
 var modal_box:Panel
@@ -39,6 +41,15 @@ var menu_image:TextureRect
 var menu_portrait_art:AtlasTexture
 var menu_panel:ColorRect
 var menu_brand:Label
+var menu_logo:TextureRect
+const BRAND_LOGO=preload("res://assets/pavsoftworks-logo.png")
+const HELP_CONTENT=preload("res://scripts/help_content.gd")
+const BRAND_MOTTO="Remember “It Ain’t Eazy Being Eazy”™"
+var reference_origin:String=""
+var reference_scroll:ScrollContainer
+var reference_body:VBoxContainer
+var help_tabs:Array[Button]=[]
+var help_page:int=0
 var menu_title:Label
 var menu_pitch:Label
 var menu_best:Label
@@ -156,6 +167,10 @@ func _ready():
 		elif "--venue-picker-preview" in args:show_venues("practice")
 		elif "--settings-preview" in args:show_settings()
 		elif "--info-preview" in args:show_info()
+		elif "--help-preview" in args:
+			show_help()
+			if "--og-help" in args:set_help_page(2)
+			elif "--modern-help" in args:set_help_page(1)
 		elif "--exit-preview" in args:request_menu_exit(Time.get_ticks_msec())
 		elif not "--menu-preview" in args:
 			var venue:int=0
@@ -286,6 +301,7 @@ func build_menu():
 	menu_image=TextureRect.new();menu_image.texture=TITLE_ART;menu_image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;menu_image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED;menu_image.mouse_filter=Control.MOUSE_FILTER_IGNORE;menu.add_child(menu_image)
 	menu_panel=ColorRect.new();menu_panel.color=Color("#061019e9");menu_panel.mouse_filter=Control.MOUSE_FILTER_IGNORE;menu.add_child(menu_panel)
 	menu_brand=text_label("PAVSOFTWORKS  /  ARCADE",18,CYAN);menu.add_child(menu_brand)
+	menu_logo=TextureRect.new();menu_logo.texture=BRAND_LOGO;menu_logo.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;menu_logo.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;menu_logo.mouse_filter=Control.MOUSE_FILTER_IGNORE;menu.add_child(menu_logo)
 	menu_title=text_label("LAST CALL",86,INK);menu_title.add_theme_color_override("font_shadow_color",Color("#000000b0"));menu_title.add_theme_constant_override("shadow_offset_y",5);menu.add_child(menu_title)
 	menu_pitch=text_label("Four counters. One bartender.\nZero room for mistakes.",20,INK);menu.add_child(menu_pitch)
 	menu_actions.append(button("LEVEL RUSH",show_venues.bind("career"),true))
@@ -307,6 +323,8 @@ func build_venue_picker():
 	picker_title=text_label("CHOOSE A VENUE",37,CYAN);venue_picker.add_child(picker_title)
 	picker_sub=text_label("Choose your shift",19,MUTED);venue_picker.add_child(picker_sub)
 	picker_back=button("BACK",show_menu);venue_picker.add_child(picker_back)
+	picker_help=button("HELP",show_help);venue_picker.add_child(picker_help)
+	picker_info=button("INFO",show_info);venue_picker.add_child(picker_info)
 	for i in range(ShiftState.VENUES.size()):
 		var v:Dictionary=ShiftState.VENUES[i]
 		var card:Button=button("",choose_venue.bind(i))
@@ -343,7 +361,12 @@ func layout_picker(area:Rect2,portrait:bool,u:float):
 	var cols:int=2 if portrait else 4
 	var rows:int=4 if portrait else 2
 	var cw:float=(w-(cols-1)*gap)/cols
-	var ch:float=(area.size.y-2*pad-head-gap-(rows-1)*gap)/rows
+	var foot:float=maxf(30.,42*u)
+	var fw:float=(w-gap)*.5
+	var fy:float=area.end.y-pad-foot
+	place(picker_help,x,fy,fw,foot);place(picker_info,x+fw+gap,fy,fw,foot)
+	for b in [picker_help,picker_info]:fit_menu_font(b,18*u,fw)
+	var ch:float=(area.size.y-2*pad-head-2*gap-foot-(rows-1)*gap)/rows
 	for i in range(venue_cards.size()):
 		var card:Button=venue_cards[i]
 		place(card,x+(i%cols)*(cw+gap),y+head+gap+floori(float(i)/cols)*(ch+gap),cw,ch)
@@ -478,7 +501,7 @@ func modern_pause_panel():
 	modal_button("RESUME SHIFT",resume_modern,true)
 	modal_button("SERVING: "+("HOLD TO FILL" if modern_fill_required else "INSTANT SERVE"),toggle_modern_fill)
 	modal_button("AUDIO & GRAPHICS",show_settings)
-	modal_button("MAIN MENU",show_menu);layout_modal()
+	modal_button("MAIN MENU",show_menu);modal_reference_actions();layout_modal()
 func resume_modern():
 	if not modern.active or modern.game.state in ["lost","complete"]:return
 	modern.suspended=false;overlay.hide();overlay_kind=""
@@ -492,7 +515,7 @@ func show_modern_result(_win:bool):
 	var headline:String="SHIFT OVER"
 	modal_start("modern_result",headline,"LEVEL  "+str(run.wave)+"  •  CIRCUIT  "+str(run.loop_index()+1)+"\nSCORE  "+str(run.score)+"\nBEST  "+str(saved_best)+"\nDRINKS  "+str(run.served)+"   •   GLASSES CAUGHT  "+str(run.caught))
 	modal_button("PLAY AGAIN",request_modern.bind(run.mode,run.first_venue),true)
-	modal_button("MAIN MENU",show_menu);layout_modal()
+	modal_button("MAIN MENU",show_menu);modal_reference_actions();layout_modal()
 func play_modern_fx(key:String):
 	if muted or effects_volume<=0:return
 	var run:ModernLaneState=modern.game
@@ -516,6 +539,8 @@ func build_retro_options():
 	retro_options.changed.connect(apply_og_options)
 	retro_options.play_requested.connect(confirm_og_options)
 	retro_options.back_requested.connect(back_og_options)
+	retro_options.help_requested.connect(show_help)
+	retro_options.info_requested.connect(show_info)
 func show_og_options():
 	clear_exit_confirmation()
 	og_options_in_run=retro.active and retro.game.state!="lost"
@@ -563,7 +588,7 @@ func retro_pause_panel():
 	modal_button("RESUME",resume_retro,true)
 	modal_button("OG OPTIONS",show_og_options)
 	modal_button("AUDIO & GRAPHICS",show_settings)
-	modal_button("MAIN MENU",show_menu);layout_modal()
+	modal_button("MAIN MENU",show_menu);modal_reference_actions();layout_modal()
 func resume_retro():
 	if not retro.active or retro.game.state=="lost":return
 	retro.suspended=false;overlay.hide();overlay_kind=""
@@ -572,7 +597,7 @@ func show_retro_result(points:int):
 	save_settings()
 	modal_start("retro_result","SHIFT OVER","SCORE  "+str(points)+"\nBEST  "+str(retro_best)+"\nWAVES REACHED  "+str(retro.game.wave)+"\nDRINKS SERVED  "+str(retro.game.served)+"  •  EMPTIES CAUGHT  "+str(retro.game.caught))
 	modal_button("PLAY AGAIN",start_retro,true)
-	modal_button("MAIN MENU",show_menu);layout_modal()
+	modal_button("MAIN MENU",show_menu);modal_reference_actions();layout_modal()
 func play_retro_fx(key:String):
 	if muted or effects_volume<=0:return
 	if players.has(key):
@@ -792,7 +817,7 @@ func layout_menu(area:Rect2,portrait:bool,u:float):
 	for attempt in range(12):
 		margin=minf(24.0*scale,mw*.06)
 		cw=mw-2*margin
-		fit_menu_font(menu_brand,15*scale,cw)
+		fit_menu_font(menu_brand,15*scale,cw-32*scale)
 		fit_menu_font(menu_title,(70 if portrait else 86)*scale,cw)
 		fit_menu_font(menu_pitch,17*scale,cw)
 		for b in menu_actions:fit_menu_font(b,18*scale,cw)
@@ -841,7 +866,11 @@ func layout_menu(area:Rect2,portrait:bool,u:float):
 	var cy:float=panel_top+maxf(margin,(panel_h-content_h)*.5)
 	var rows:Array[Control]=[menu_brand,menu_title,menu_pitch,menu_actions[0],menu_actions[1],menu_actions[2],menu_actions[3]]
 	for i in range(rows.size()):
-		place(rows[i],cx,cy,cw,heights[i])
+		if i==0:
+			var logo_size:float=minf(heights[i],25*scale)
+			place(menu_logo,cx,cy+(heights[i]-logo_size)*.5,logo_size,logo_size)
+			place(rows[i],cx+logo_size+7*scale,cy,cw-logo_size-7*scale,heights[i])
+		else:place(rows[i],cx,cy,cw,heights[i])
 		cy+=heights[i]+spaces[i]
 	var third:float=(cw-20*scale)/3.0
 	for i in range(3):
@@ -928,6 +957,9 @@ func layout_modal():
 	var u:float=clampf(minf(sz.x,sz.y)/720.0,.75,2.0)
 	var w:float=minf(sz.x-last_safe.x-last_safe.z-34*u,540*u)
 	var h:float=minf(sz.y-last_safe.y-last_safe.w-30*u,modal_content.get_combined_minimum_size().y+40*u)
+	if overlay_kind in ["help","info"]:
+		w=minf(sz.x-last_safe.x-last_safe.z-20*u,790*u if overlay_kind=="help" else 620*u)
+		h=minf(sz.y-last_safe.y-last_safe.w-20*u,850*u if overlay_kind=="help" else 540*u)
 	h=maxf(h,140*u)
 	place(modal_box,last_safe.x+(sz.x-last_safe.x-last_safe.z-w)*.5,last_safe.y+(sz.y-last_safe.y-last_safe.w-h)*.5,w,h)
 	place(modal_content,20*u,20*u,w-40*u,h-40*u)
@@ -947,13 +979,93 @@ func modal_start(kind:String,headline:String,body:String=""):
 func modal_button(s:String,action:Callable,primary:bool=false):
 	var u:float=clampf(minf(size.x,size.y)/720.0,.55,1.8)
 	var b=button(s,action,primary);font(b,18*u);b.custom_minimum_size.y=38*u;modal_content.add_child(b)
+func is_reference_open()->bool:
+	return is_instance_valid(overlay) and overlay.visible and overlay_kind in ["help","info"]
+
+func begin_reference(kind:String,title:String):
+	if not is_reference_open():reference_origin=overlay_kind if overlay.visible else ""
+	modal_start(kind,title)
+	var u:float=clampf(minf(size.x,size.y)/720.,.75,1.8)
+	var title_label:Label=modal_content.get_child(0)
+	modal_content.remove_child(title_label)
+	var heading=HBoxContainer.new();heading.add_theme_constant_override("separation",roundi(12*u));modal_content.add_child(heading)
+	var logo=TextureRect.new();logo.texture=BRAND_LOGO;logo.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;logo.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;logo.custom_minimum_size=Vector2(62,62)*u if kind=="info" else Vector2(37,37)*u;heading.add_child(logo)
+	title_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL;heading.add_child(title_label)
+
+func reference_scroller():
+	reference_scroll=ScrollContainer.new()
+	reference_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	reference_scroll.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_SHOW_ALWAYS
+	reference_scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	reference_scroll.custom_minimum_size.y=45
+	modal_content.add_child(reference_scroll)
+	reference_body=VBoxContainer.new();reference_body.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	reference_body.add_theme_constant_override("separation",9)
+	reference_scroll.add_child(reference_body)
+
+func reference_section(title:String,body:String):
+	var u:float=clampf(minf(size.x,size.y)/720.,.75,1.8)
+	var head=text_label(title,roundi(22*u),CYAN);head.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;reference_body.add_child(head)
+	var detail=text_label(body,roundi(20*u),INK);detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	detail.add_theme_constant_override("line_spacing",roundi(4*u));reference_body.add_child(detail)
+
+func reference_button_row(left:String,left_action:Callable,right:String,right_action:Callable,primary_right:bool=false):
+	var u:float=clampf(minf(size.x,size.y)/720.,.65,1.8)
+	var row=HBoxContainer.new();row.add_theme_constant_override("separation",roundi(8*u));modal_content.add_child(row)
+	for i in range(2):
+		var b=button(left if i==0 else right,left_action if i==0 else right_action,primary_right and i==1)
+		b.size_flags_horizontal=Control.SIZE_EXPAND_FILL;b.custom_minimum_size.y=40*u;font(b,17*u);row.add_child(b)
+
+func modal_reference_actions():
+	reference_button_row("HELP",show_help,"INFO",show_info)
+
+func close_reference():
+	var origin:String=reference_origin
+	reference_origin=""
+	match origin:
+		"settings":show_settings()
+		"modern_pause":modern_pause_panel()
+		"retro_pause":retro_pause_panel()
+		"pause":pause_panel()
+		"modern_result":show_modern_result(false)
+		"retro_result":show_retro_result(retro.game.score)
+		"result":show_result(shift.state=="complete")
+		_:overlay.hide();overlay_kind=""
+
 func show_info():
+	begin_reference("info","LAST CALL")
+	reference_scroller()
 	var version:String=str(ProjectSettings.get_setting("application/config/version",""))
-	modal_start("info","LAST CALL","PAVSoftworks\nVersion "+version+"  •  Android & Web\n\nModern 3D arcade and OG retro arcade.\nOriginal artwork, music and sound effects.\nBuilt with Godot 4.8.\n\n© PAVSoftworks")
-	modal_button("DONE",close_modal,true);layout_modal()
+	reference_section("PAVSoftworks",BRAND_MOTTO+"\nVersion "+version+"  •  Android & Web")
+	reference_section("About the game","Original modern 3D and OG retro bartending arcade. Eight modern venues with original artwork, music and sound effects. Built with Godot 4.8.")
+	reference_section("Copyright","© 2026–2027 PAVSoftworks. All rights reserved.\nPAVSoftworks.com")
+	var website=button("VISIT PAVSOFTWORKS.COM",func():OS.shell_open("https://pavsoftworks.com"));font(website,16);website.custom_minimum_size.y=40;reference_body.add_child(website)
+	reference_button_row("HELP",show_help,"DONE",close_reference,true)
+	layout_modal()
+
 func show_help():
-	modal_start("help","Behind the bar","1. Tap a counter or use the up/down arrows to switch lanes.\n2. Tap SERVE to slide a drink toward a customer.\n3. Catch empty glasses returning toward you. Hold the left/right arrows to move along a counter.\nDo not let drinks fall or customers reach the tap. Clear each level to visit the next bar. After all eight, the circuit repeats faster.\nKeyboard: arrows/WASD, 1–4, Space or Enter.\nPractice has no strikes. Serving style can be changed while paused.")
-	modal_button("GOT IT",close_modal,true);layout_modal()
+	begin_reference("help","HOW TO PLAY")
+	help_tabs.clear()
+	var u:float=clampf(minf(size.x,size.y)/720.,.75,1.8)
+	var row=HBoxContainer.new();row.add_theme_constant_override("separation",roundi(6*u));modal_content.add_child(row)
+	for i in range(3):
+		var b=button(["CONTROLS","LAST CALL","OG ARCADE"][i],set_help_page.bind(i))
+		b.size_flags_horizontal=Control.SIZE_EXPAND_FILL;b.custom_minimum_size.y=42*u;font(b,16*u);row.add_child(b);help_tabs.append(b)
+	reference_scroller()
+	reference_button_row("INFO",show_info,"DONE",close_reference,true)
+	set_help_page(2 if retro.active or retro_options.visible else (1 if modern.active or venue_picker.visible else 0))
+	layout_modal()
+
+func set_help_page(index:int):
+	help_page=clampi(index,0,HELP_CONTENT.PAGES.size()-1)
+	for n in reference_body.get_children():reference_body.remove_child(n);n.queue_free()
+	for i in range(help_tabs.size()):
+		var b:Button=help_tabs[i]
+		b.add_theme_stylebox_override("normal",style(CYAN if i==help_page else PANEL,CYAN if i==help_page else BORDER))
+		b.add_theme_color_override("font_color",BG if i==help_page else INK)
+	for section in HELP_CONTENT.PAGES[help_page]:reference_section(section[0],section[1])
+	reference_scroll.scroll_vertical=0
+
 func volume_row(label:String,bus:String,value:float):
 	var u:float=clampf(minf(size.x,size.y)/720.0,.75,1.8)
 	var row=HBoxContainer.new();row.custom_minimum_size.y=30*u;row.add_theme_constant_override("separation",roundi(9*u));modal_content.add_child(row)
@@ -974,7 +1086,7 @@ func show_settings():
 	volume_row("Bar ambience","Ambience",ambience_volume)
 	modal_button("UNMUTE ALL" if muted else "MUTE ALL",func():toggle_mute();show_settings())
 	modal_button("GRAPHICS: "+("HIGH RESOLUTION" if high_detail else "PERFORMANCE"),toggle_quality)
-	modal_button("DONE",close_modal,true);layout_modal()
+	modal_reference_actions();modal_button("DONE",close_modal,true);layout_modal()
 func toggle_quality():
 	high_detail=not high_detail
 	view.msaa_3d=Viewport.MSAA_2X if high_detail else Viewport.MSAA_DISABLED
@@ -998,7 +1110,7 @@ func pause_panel():
 	modal_start("pause","PAUSED","Take a breath. Your customers can wait.")
 	modal_button("RESUME SHIFT",resume_shift,true)
 	modal_button("SETTINGS",show_settings)
-	modal_button("MAIN MENU",show_menu);layout_modal()
+	modal_button("MAIN MENU",show_menu);modal_reference_actions();layout_modal()
 func resume_shift():
 	shift.state="playing";overlay.hide();overlay_kind=""
 	if is_instance_valid(ambience_player):ambience_player.stream_paused=false
@@ -1180,7 +1292,7 @@ func show_result(win:bool):
 	modal_start("result","SHIFT COMPLETE!" if win else "SHIFT OVER","SCORE  "+str(shift.score)+"\nDRINKS SERVED  "+str(shift.served)+"\nBEST COMBO  ×"+str(shift.top_combo)+"\nPERSONAL BEST  "+str(saved_best))
 	if advance:modal_button("NEXT VENUE",start_game.bind(shift.mode,shift.venue+1,true),true)
 	else:modal_button("PLAY AGAIN",start_game.bind(shift.mode,shift.venue,false),true)
-	modal_button("MAIN MENU",show_menu);layout_modal()
+	modal_button("MAIN MENU",show_menu);modal_reference_actions();layout_modal()
 func _process(delta:float):
 	if preview_mode:return
 	expire_exit_confirmation(Time.get_ticks_msec())
@@ -1197,6 +1309,12 @@ func _process(delta:float):
 		if toast_time>0:toast_time-=delta
 		else:toast.hide()
 func _unhandled_key_input(event:InputEvent):
+	if is_reference_open():
+		if event is InputEventKey and event.pressed and not event.echo:
+			if event.keycode==KEY_ESCAPE:close_reference()
+			elif event.keycode in [KEY_PAGEUP,KEY_PAGEDOWN]:reference_scroll.scroll_vertical+=roundi(reference_scroll.size.y)*(-1 if event.keycode==KEY_PAGEUP else 1)
+			get_viewport().set_input_as_handled()
+		return
 	if is_instance_valid(modern) and modern.active:
 		if event is InputEventKey:
 			if event.keycode==KEY_ESCAPE and event.pressed and not event.echo:
@@ -1237,6 +1355,8 @@ func _unhandled_key_input(event:InputEvent):
 func _notification(what:int):
 	if what==NOTIFICATION_APPLICATION_PAUSED or what==NOTIFICATION_APPLICATION_FOCUS_OUT:
 		clear_exit_confirmation()
+	if what==NOTIFICATION_WM_GO_BACK_REQUEST and is_reference_open():
+		close_reference();return
 	if is_instance_valid(modern) and modern.active:
 		if what==NOTIFICATION_APPLICATION_PAUSED and not modern.suspended:pause_modern()
 		if what==NOTIFICATION_WM_GO_BACK_REQUEST:
@@ -1497,11 +1617,37 @@ func run_smoke_test():
 	assert(ProjectSettings.get_setting("application/config/name")=="Last Call" and menu_title.text=="LAST CALL")
 	menu_info.pressed.emit()
 	assert(overlay.visible and overlay_kind=="info")
-	var info_body:Label=modal_content.get_child(1)
-	assert("PAVSoftworks" in info_body.text and str(ProjectSettings.get_setting("application/config/version")) in info_body.text)
+	assert(BRAND_LOGO.get_width()==256 and "Eazy Being Eazy" in BRAND_MOTTO)
+	assert(str(ProjectSettings.get_setting("application/config/version")) in reference_body.get_child(1).text)
 	_notification(NOTIFICATION_WM_GO_BACK_REQUEST)
 	assert(not overlay.visible and exit_deadline==0 and menu.visible)
-	print("PASS: Last Call branding, accessible version/credits screen and Back navigation.")
+	menu_help.pressed.emit()
+	assert(overlay_kind=="help" and help_tabs.size()==3)
+	for i in range(3):
+		help_tabs[i].pressed.emit()
+		assert(help_page==i and reference_body.get_child_count()==2*HELP_CONTENT.PAGES[i].size())
+	show_info()
+	assert(reference_origin=="")
+	_notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	assert(menu.visible and not overlay.visible)
+	show_venues("practice")
+	picker_help.pressed.emit();assert(help_page==1)
+	_notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	assert(venue_picker.visible and not overlay.visible)
+	picker_info.pressed.emit();close_reference()
+	assert(venue_picker.visible and not overlay.visible)
+	show_menu()
+	show_og_options()
+	retro_options.help.pressed.emit();assert(help_page==2 and retro_options.visible)
+	_notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	assert(retro_options.visible and not overlay.visible)
+	retro_options.info.pressed.emit();close_reference()
+	assert(retro_options.visible)
+	back_og_options()
+	show_settings();show_help()
+	close_reference();assert(overlay_kind=="settings" and overlay.visible)
+	close_modal()
+	print("PASS: Last Call branding, company logo and motto, complete tabbed help and cross-page Info navigation.")
 	test_menu_layouts()
 	test_hud_layouts()
 	start_game("career")
@@ -1653,6 +1799,17 @@ func run_smoke_test():
 	print("PASS: eight live venue cards, matched realistic venue art and 3D foreground, soundtrack selection, audio mute.")
 	test_modern_lanes()
 	test_retro()
+	show_menu();start_modern("career",0);pause_modern()
+	var paused_clock:float=modern.game.clock
+	show_help();assert(modern.suspended and reference_origin=="modern_pause")
+	show_info();_notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	assert(modern.suspended and overlay_kind=="modern_pause" and modern.game.clock==paused_clock)
+	show_menu();start_retro();pause_retro()
+	show_help();assert(help_page==2 and retro.suspended)
+	_notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	assert(retro.suspended and overlay_kind=="retro_pause")
+	show_menu()
+	print("PASS: Help/Info return to paused runs without resuming or restarting.")
 
 	assert(safe_insets(Vector2(720,1280)).y>=64 if "--safe-preview" in OS.get_cmdline_user_args() else true)
 	show_menu()
