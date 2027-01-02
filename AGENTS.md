@@ -1,4 +1,4 @@
-# PAVSoftworks — Last Call: Bartender Mayhem
+# PAVSoftworks — Last Call
 This repository is the single source of truth, whether work is performed by ChatGPT/Codex, Google Antigravity/Gemini, or a human developer.
 
 ## Project boundaries

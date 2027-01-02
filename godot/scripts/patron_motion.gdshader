@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode cull_back;
 
-// Seamless 3D volumetric skinned PBR character shader for Last Call: Bartender Mayhem.
+// Seamless 3D volumetric skinned PBR character shader for Last Call.
 // Compatible with Godot 4.8 GL Compatibility renderer on both WebGL and Android.
 // Front hemisphere renders the high-resolution venue-matched artwork under real 3D
 // venue lighting & shadows; sides and back wrap crown hair/hat and garment fabric

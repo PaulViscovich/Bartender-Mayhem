@@ -1,4 +1,6 @@
-# Last Call: Bartender Mayhem · v0.6.2
+# Last Call · v0.6.3
+
+Branding is now Last Call throughout the Android label, web title, main menu, Info screen and release names. INFO displays the version and PAVSoftworks credits. The Android package ID, save filename, site URL and existing launcher artwork remain unchanged. Native desktop development checks for the previous user-data location if no new save exists.
 
 New Android launcher icon: original chrome shaker and amber cocktail artwork, with a padded adaptive version for circular and rounded-square launcher masks.
 

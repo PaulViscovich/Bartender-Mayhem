@@ -40,11 +40,11 @@ var menu_portrait_art:AtlasTexture
 var menu_panel:ColorRect
 var menu_brand:Label
 var menu_title:Label
-var menu_sub:Label
 var menu_pitch:Label
 var menu_best:Label
 var menu_actions:Array[Button]=[]
 var menu_help:Button
+var menu_info:Button
 var menu_settings:Button
 var header:Panel
 var footer:Panel
@@ -155,6 +155,7 @@ func _ready():
 		elif "--og-options-preview" in args:show_og_options()
 		elif "--venue-picker-preview" in args:show_venues("practice")
 		elif "--settings-preview" in args:show_settings()
+		elif "--info-preview" in args:show_info()
 		elif "--exit-preview" in args:request_menu_exit(Time.get_ticks_msec())
 		elif not "--menu-preview" in args:
 			var venue:int=0
@@ -285,8 +286,7 @@ func build_menu():
 	menu_image=TextureRect.new();menu_image.texture=TITLE_ART;menu_image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;menu_image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED;menu_image.mouse_filter=Control.MOUSE_FILTER_IGNORE;menu.add_child(menu_image)
 	menu_panel=ColorRect.new();menu_panel.color=Color("#061019e9");menu_panel.mouse_filter=Control.MOUSE_FILTER_IGNORE;menu.add_child(menu_panel)
 	menu_brand=text_label("PAVSOFTWORKS  /  ARCADE",18,CYAN);menu.add_child(menu_brand)
-	menu_title=text_label("LAST CALL!",86,INK);menu_title.add_theme_color_override("font_shadow_color",Color("#000000b0"));menu_title.add_theme_constant_override("shadow_offset_y",5);menu.add_child(menu_title)
-	menu_sub=text_label("BARTENDER MAYHEM",29,CYAN);menu.add_child(menu_sub)
+	menu_title=text_label("LAST CALL",86,INK);menu_title.add_theme_color_override("font_shadow_color",Color("#000000b0"));menu_title.add_theme_constant_override("shadow_offset_y",5);menu.add_child(menu_title)
 	menu_pitch=text_label("Four counters. One bartender.\nZero room for mistakes.",20,INK);menu.add_child(menu_pitch)
 	menu_actions.append(button("LEVEL RUSH",show_venues.bind("career"),true))
 	menu_actions.append(button("ENDLESS RUSH",show_venues.bind("endless")))
@@ -298,6 +298,7 @@ func build_menu():
 	menu_actions.append(og)
 	for b in menu_actions:menu.add_child(b)
 	menu_help=button("HOW TO PLAY",show_help);menu.add_child(menu_help)
+	menu_info=button("INFO",show_info);menu.add_child(menu_info)
 	menu_settings=button("SETTINGS",show_settings);menu.add_child(menu_settings)
 	menu_best=text_label("",18,AMBER);menu.add_child(menu_best)
 func build_venue_picker():
@@ -793,26 +794,23 @@ func layout_menu(area:Rect2,portrait:bool,u:float):
 		cw=mw-2*margin
 		fit_menu_font(menu_brand,15*scale,cw)
 		fit_menu_font(menu_title,(70 if portrait else 86)*scale,cw)
-		fit_menu_font(menu_sub,23*scale,cw)
 		fit_menu_font(menu_pitch,17*scale,cw)
 		for b in menu_actions:fit_menu_font(b,18*scale,cw)
-		var half:float=(cw-10*scale)*.5
-		fit_menu_font(menu_help,14*scale,half)
-		fit_menu_font(menu_settings,14*scale,half)
+		var third:float=(cw-20*scale)/3.0
+		for b in [menu_help,menu_info,menu_settings]:fit_menu_font(b,14*scale,third)
 		fit_menu_font(menu_best,14*scale,cw)
 		heights=[
 			menu_row_height(menu_brand,23*scale),
 			menu_row_height(menu_title,92*scale if not portrait else 76*scale),
-			menu_row_height(menu_sub,30*scale),
 			menu_row_height(menu_pitch,48*scale),
 			menu_row_height(menu_actions[0],54*scale),
 			menu_row_height(menu_actions[1],54*scale),
 			menu_row_height(menu_actions[2],54*scale),
 			menu_row_height(menu_actions[3],54*scale),
-			maxf(menu_row_height(menu_help,36*scale),menu_row_height(menu_settings,36*scale)),
+			maxf(menu_row_height(menu_help,36*scale),maxf(menu_row_height(menu_info,36*scale),menu_row_height(menu_settings,36*scale))),
 			menu_row_height(menu_best,24*scale)
 		]
-		spaces=[8*scale,3*scale,8*scale,16*scale,6*scale,6*scale,6*scale,9*scale,8*scale,0]
+		spaces=[8*scale,10*scale,16*scale,6*scale,6*scale,6*scale,9*scale,8*scale,0]
 		content_h=0
 		for i in range(heights.size()):content_h+=heights[i]+spaces[i]
 		if content_h+2*margin<=h:break
@@ -841,15 +839,15 @@ func layout_menu(area:Rect2,portrait:bool,u:float):
 	place(menu_panel,sl,panel_top,mw,panel_h)
 	var cx:float=sl+margin
 	var cy:float=panel_top+maxf(margin,(panel_h-content_h)*.5)
-	var rows:Array[Control]=[menu_brand,menu_title,menu_sub,menu_pitch,menu_actions[0],menu_actions[1],menu_actions[2],menu_actions[3]]
+	var rows:Array[Control]=[menu_brand,menu_title,menu_pitch,menu_actions[0],menu_actions[1],menu_actions[2],menu_actions[3]]
 	for i in range(rows.size()):
 		place(rows[i],cx,cy,cw,heights[i])
 		cy+=heights[i]+spaces[i]
-	var half:float=(cw-10*scale)*.5
-	place(menu_help,cx,cy,half,heights[8])
-	place(menu_settings,cx+half+10*scale,cy,half,heights[8])
-	cy+=heights[8]+spaces[8]
-	place(menu_best,cx,cy,cw,heights[9])
+	var third:float=(cw-20*scale)/3.0
+	for i in range(3):
+		place([menu_help,menu_info,menu_settings][i],cx+i*(third+10*scale),cy,third,heights[7])
+	cy+=heights[7]+spaces[7]
+	place(menu_best,cx,cy,cw,heights[8])
 func test_menu_layouts():
 	# Actual shared controls are checked at narrow, tall, wide and tablet ratios.
 	var dimensions:Array[Vector2]=[Vector2(720,1280),Vector2(720,1600),Vector2(709,1266),Vector2(1080,1920),Vector2(900,1200),Vector2(1280,720),Vector2(1498,894),Vector2(1600,720),Vector2(1024,768),Vector2(640,360),Vector2(360,640)]
@@ -859,7 +857,7 @@ func test_menu_layouts():
 			if simulate_safe:ins=Vector4(10,54 if sz.y>sz.x else 30,10,25)
 			var area:=Rect2(ins.x,ins.y,sz.x-ins.x-ins.z,sz.y-ins.y-ins.w)
 			layout_menu(area,area.size.y>area.size.x,clampf(minf(sz.x,sz.y)/720.0,.75,2.1))
-			var rows:Array[Control]=[menu_brand,menu_title,menu_sub,menu_pitch,menu_actions[0],menu_actions[1],menu_actions[2],menu_actions[3],menu_help,menu_best]
+			var rows:Array[Control]=[menu_brand,menu_title,menu_pitch,menu_actions[0],menu_actions[1],menu_actions[2],menu_actions[3],menu_help,menu_best]
 			for i in range(rows.size()):
 				var c:Control=rows[i]
 				assert(c.size.y>=c.get_combined_minimum_size().y,"Menu text height at "+str(sz)+": "+c.text)
@@ -876,8 +874,9 @@ func test_menu_layouts():
 				assert(is_equal_approx(region.end.x,art_size.x) and is_equal_approx(region.size.y,art_size.y),"Portrait artwork must retain subject and vertical detail")
 			else:
 				assert(menu_image.texture==TITLE_ART and menu_image.stretch_mode==TextureRect.STRETCH_KEEP_ASPECT_COVERED)
-			assert(area.encloses(menu_settings.get_rect()))
-			assert(menu_help.get_rect().end.x<=menu_settings.position.x)
+			for b in [menu_info,menu_settings]:
+				assert(area.encloses(b.get_rect()) and b.size.x+.5>=b.get_combined_minimum_size().x)
+			assert(menu_help.get_rect().end.x<=menu_info.position.x and menu_info.get_rect().end.x<=menu_settings.position.x)
 			print("PASS menu layout: ",sz," safe=",simulate_safe)
 	layout()
 func test_hud_layouts():
@@ -948,6 +947,10 @@ func modal_start(kind:String,headline:String,body:String=""):
 func modal_button(s:String,action:Callable,primary:bool=false):
 	var u:float=clampf(minf(size.x,size.y)/720.0,.55,1.8)
 	var b=button(s,action,primary);font(b,18*u);b.custom_minimum_size.y=38*u;modal_content.add_child(b)
+func show_info():
+	var version:String=str(ProjectSettings.get_setting("application/config/version",""))
+	modal_start("info","LAST CALL","PAVSoftworks\nVersion "+version+"  •  Android & Web\n\nModern 3D arcade and OG retro arcade.\nOriginal artwork, music and sound effects.\nBuilt with Godot 4.8.\n\n© PAVSoftworks")
+	modal_button("DONE",close_modal,true);layout_modal()
 func show_help():
 	modal_start("help","Behind the bar","1. Tap a counter or use the up/down arrows to switch lanes.\n2. Tap SERVE to slide a drink toward a customer.\n3. Catch empty glasses returning toward you. Hold the left/right arrows to move along a counter.\nDo not let drinks fall or customers reach the tap. Clear each level to visit the next bar. After all eight, the circuit repeats faster.\nKeyboard: arrows/WASD, 1–4, Space or Enter.\nPractice has no strikes. Serving style can be changed while paused.")
 	modal_button("GOT IT",close_modal,true);layout_modal()
@@ -1263,7 +1266,17 @@ func _notification(what:int):
 			get_tree().quit()
 func _load_save():
 	var cfg=ConfigFile.new()
-	if cfg.load("user://bartender-mayhem.cfg")==OK:
+	# Keep the existing filename, app package, and browser origin. On native
+	# desktop Godot derives the user data directory from the project name,
+	# so copy an older save only if the new location has no save yet.
+	const SAVE_PATH="user://bartender-mayhem.cfg"
+	var loaded:Error=cfg.load(SAVE_PATH)
+	if loaded==ERR_FILE_NOT_FOUND and OS.get_name() in ["Linux","Windows","macOS"]:
+		var old_path:String=OS.get_user_data_dir().get_base_dir().path_join("Last Call- Bartender Mayhem").path_join("bartender-mayhem.cfg")
+		if FileAccess.file_exists(old_path):
+			loaded=cfg.load(old_path)
+			if loaded==OK:cfg.save(SAVE_PATH)
+	if loaded==OK:
 		saved_best=int(cfg.get_value("stats","best",0))
 		retro_best=int(cfg.get_value("stats","retro_best",0))
 		read_og_settings(cfg)
@@ -1481,6 +1494,14 @@ func test_exit_confirmation():
 func run_smoke_test():
 	preview_mode=true
 	test_exit_confirmation()
+	assert(ProjectSettings.get_setting("application/config/name")=="Last Call" and menu_title.text=="LAST CALL")
+	menu_info.pressed.emit()
+	assert(overlay.visible and overlay_kind=="info")
+	var info_body:Label=modal_content.get_child(1)
+	assert("PAVSoftworks" in info_body.text and str(ProjectSettings.get_setting("application/config/version")) in info_body.text)
+	_notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	assert(not overlay.visible and exit_deadline==0 and menu.visible)
+	print("PASS: Last Call branding, accessible version/credits screen and Back navigation.")
 	test_menu_layouts()
 	test_hud_layouts()
 	start_game("career")

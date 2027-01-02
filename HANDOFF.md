@@ -1,5 +1,8 @@
 # Development handoff
 
+## 2027-01-01 — v0.6.3 Last Call identity and Info screen
+Standardized the user-facing name to Last Call, including launcher label, Godot project and generated browser title, menu, documentation, and release filenames. Removed the old subtitle and added INFO beside How to Play and Settings, with version, platform and PAVSoftworks credits. Existing app package ID, icon, save filename and web export entry path remain unchanged; native desktop migrates a previous save only when the new one is absent. Changed project.godot, export presets, main.gd, shader comment, Actions, README, AGENTS and HANDOFF. Added metadata and actual exported-label checks, Info navigation smoke test and portrait/landscape Info renders. Physical-device verification remains pending.
+
 ## 2027-01-01 — v0.6.2 launcher art
 Replaced the former LC! monogram with original high-contrast chrome shaker and amber cocktail artwork. Added a dedicated padded adaptive foreground for the 432px Android mask; the project and regular launcher icon share the new square artwork. Includes the v0.6.1 exit confirmation and all previous game features. Changed icon.png, icon_adaptive.png, export presets, Actions, README and HANDOFF. The physical device launcher is still to be verified.
 
