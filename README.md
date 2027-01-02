@@ -1,4 +1,6 @@
-# Last Call: Bartender Mayhem · v0.6.0
+# Last Call: Bartender Mayhem · v0.6.1
+
+Android Back: on the main menu, the first press shows a clear safe-area-aware exit notice; press again within three seconds to close the app. Other screens retain their normal Back navigation and gameplay pause behavior. Touching the screen, leaving the menu or backgrounding the app cancels the confirmation.
 
 Portrait revision: both game modes share an expanded four-counter phone layout, with longer rails, more even row spacing, larger thumb controls, and safe-area-aware HUD. OG landscape now also uses centered, capped counter lengths and gentle taper, with larger sprites and room dressing in the side areas. Modern portrait leaves a full visible walking aisle in front of the rear shelves; the row positions and shelf setback follow the projected character height, with slightly larger patrons, calmer flooring and subtle silhouette lighting. The directional controls use image icons instead of WebView-dependent font glyphs. Simulation timing is unchanged.
 PAVSoftworks original fast-paced cocktail-service arcade game for Android and web, built in Godot 4.8.

@@ -94,7 +94,11 @@ var last_safe:Vector4=Vector4.ZERO
 var previous_size:Vector2=Vector2.ZERO
 var preview_path:String=""
 var preview_mode:bool=false
-var last_back:int=0
+# A fresh launch or a canceled/expired confirmation must never count as a first press.
+const EXIT_CONFIRM_MS:int=3000
+var exit_deadline:int=0
+var exit_notice:Panel
+var exit_message:Label
 var bg_rect:ColorRect
 # A small, frame-budgeted preparation queue. Asset reads happen one at a
 # time; the second complete 3D world is built/rendered only during downtime.
@@ -120,6 +124,7 @@ func _ready():
 	build_retro()
 	build_retro_options()
 	build_overlay()
+	build_exit_notice()
 	setup_sound()
 	resized.connect(layout)
 	get_window().size_changed.connect(layout)
@@ -150,6 +155,7 @@ func _ready():
 		elif "--og-options-preview" in args:show_og_options()
 		elif "--venue-picker-preview" in args:show_venues("practice")
 		elif "--settings-preview" in args:show_settings()
+		elif "--exit-preview" in args:request_menu_exit(Time.get_ticks_msec())
 		elif not "--menu-preview" in args:
 			var venue:int=0
 			for a in args:
@@ -312,6 +318,7 @@ func build_venue_picker():
 		var desc=text_label(v.description,16,MUTED);card.add_child(desc);venue_notes.append(desc)
 	venue_picker.hide()
 func show_venues(mode:String):
+	clear_exit_confirmation()
 	selected_mode=mode
 	if mode!="practice":
 		request_modern(mode,0);return
@@ -445,6 +452,7 @@ func tick_preparation(delta:float):
 		prep_delay=.12
 
 func start_modern(mode:String,index:int=0):
+	clear_exit_confirmation()
 	if is_instance_valid(retro):retro.end_run()
 	shift.state="modern"
 	world.hide();view.render_target_update_mode=SubViewport.UPDATE_DISABLED;game_hud.hide()
@@ -508,6 +516,7 @@ func build_retro_options():
 	retro_options.play_requested.connect(confirm_og_options)
 	retro_options.back_requested.connect(back_og_options)
 func show_og_options():
+	clear_exit_confirmation()
 	og_options_in_run=retro.active and retro.game.state!="lost"
 	if og_options_in_run:
 		retro.suspended=true;retro.cancel_controls()
@@ -529,6 +538,7 @@ func back_og_options():
 	if og_options_in_run:retro_pause_panel()
 	else:show_menu()
 func start_retro():
+	clear_exit_confirmation()
 	pending_start.clear()
 	if is_instance_valid(modern):modern.end_run();reset_preparation(-1)
 	retro_options.hide()
@@ -573,6 +583,52 @@ func build_overlay():
 	modal_box=Panel.new();modal_box.add_theme_stylebox_override("panel",style(Color("#162635"),Color("#40757d"),18));overlay.add_child(modal_box)
 	modal_content=VBoxContainer.new();modal_content.add_theme_constant_override("separation",7);modal_box.add_child(modal_content)
 	overlay.hide()
+func build_exit_notice():
+	exit_notice=Panel.new()
+	exit_notice.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	exit_notice.z_index=100
+	var box=style(Color("#111d29"),AMBER,12)
+	box.set_border_width_all(2)
+	box.shadow_color=Color("#000000a0");box.shadow_size=6
+	exit_notice.add_theme_stylebox_override("panel",box)
+	add_child(exit_notice)
+	exit_message=text_label("Press Back again to exit Last Call\nWithin 3 seconds",24,INK,HORIZONTAL_ALIGNMENT_CENTER)
+	exit_notice.add_child(exit_message)
+	exit_notice.hide()
+
+func layout_exit_notice(area:Rect2,u:float):
+	if not is_instance_valid(exit_notice):return
+	var margin:float=12*u
+	var w:float=maxf(1,minf(area.size.x-2*margin,560*u))
+	fit_hud_font(exit_message,25*u,w-20*u,["Press Back again to exit Last Call","Within 3 seconds"])
+	var h:float=maxf(67*u,exit_message.get_combined_minimum_size().y+18*u)
+	place(exit_notice,area.position.x+(area.size.x-w)*.5,area.end.y-h-margin,w,h)
+	place(exit_message,10*u,8*u,w-20*u,h-16*u)
+
+func clear_exit_confirmation():
+	exit_deadline=0
+	if is_instance_valid(exit_notice):exit_notice.hide()
+
+func expire_exit_confirmation(now:int):
+	if exit_deadline>0 and (now>=exit_deadline or not menu.visible or overlay.visible or venue_picker.visible):
+		clear_exit_confirmation()
+
+func request_menu_exit(now:int)->bool:
+	# Only two consecutive presses on the actual home screen can exit.
+	if not is_instance_valid(exit_notice) or not menu.visible or overlay.visible or venue_picker.visible:
+		clear_exit_confirmation()
+		return false
+	if exit_deadline>0 and now<exit_deadline:
+		clear_exit_confirmation()
+		return true
+	exit_deadline=now+EXIT_CONFIRM_MS
+	exit_notice.show()
+	return false
+
+func _input(event:InputEvent):
+	# Tapping a menu action (or anywhere else) cancels the pending exit.
+	if exit_deadline>0 and _is_tap_press(event):clear_exit_confirmation()
+
 func safe_insets(sz:Vector2)->Vector4:
 	var simulate:bool="--safe-preview" in OS.get_cmdline_user_args() or preview_path!=""
 	var mobile:bool=OS.get_name()=="Android" or OS.get_name()=="iOS"
@@ -610,6 +666,7 @@ func layout():
 	if is_instance_valid(modern):modern.layout_in(Rect2(sl,st,w,h),sz)
 	if is_instance_valid(retro_options):retro_options.layout_in(Rect2(sl,st,w,h),sz)
 	layout_modal()
+	layout_exit_notice(Rect2(sl,st,w,h),u)
 	refresh_bubbles()
 func fit_hud_font(c:Control,requested:float,width:float,samples:Array=[]):
 	var face:Font=c.get_theme_font("font")
@@ -876,6 +933,7 @@ func layout_modal():
 	place(modal_box,last_safe.x+(sz.x-last_safe.x-last_safe.z-w)*.5,last_safe.y+(sz.y-last_safe.y-last_safe.w-h)*.5,w,h)
 	place(modal_content,20*u,20*u,w-40*u,h-40*u)
 func modal_start(kind:String,headline:String,body:String=""):
+	clear_exit_confirmation()
 	overlay_kind=kind
 	for n in modal_content.get_children():modal_content.remove_child(n);n.queue_free()
 	var u:float=clampf(minf(size.x,size.y)/720.0,.75,1.8)
@@ -942,6 +1000,7 @@ func resume_shift():
 	shift.state="playing";overlay.hide();overlay_kind=""
 	if is_instance_valid(ambience_player):ambience_player.stream_paused=false
 func show_menu():
+	clear_exit_confirmation()
 	pending_start.clear()
 	if is_instance_valid(modern):
 		if modern.active and modern.game.score>saved_best:saved_best=modern.game.score;save_settings()
@@ -956,6 +1015,7 @@ func show_menu():
 	play_music("menu");stop_ambience()
 	menu_best.text="BEST  "+str(saved_best)+"     /     OG  "+str(retro_best)
 func start_game(mode:String,venue:int=0,carry:bool=false):
+	clear_exit_confirmation()
 	ensure_legacy_lounge()
 	if is_instance_valid(modern):modern.end_run()
 	if is_instance_valid(retro):retro.end_run()
@@ -1120,6 +1180,7 @@ func show_result(win:bool):
 	modal_button("MAIN MENU",show_menu);layout_modal()
 func _process(delta:float):
 	if preview_mode:return
+	expire_exit_confirmation(Time.get_ticks_msec())
 	tick_preparation(delta)
 	safe_refresh+=delta
 	if safe_refresh>=.6:
@@ -1171,6 +1232,8 @@ func _unhandled_key_input(event:InputEvent):
 			if event.keycode in keys:select_lane(keys.find(event.keycode))
 			if event.keycode in recipes:serve_drink(recipes.find(event.keycode))
 func _notification(what:int):
+	if what==NOTIFICATION_APPLICATION_PAUSED or what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+		clear_exit_confirmation()
 	if is_instance_valid(modern) and modern.active:
 		if what==NOTIFICATION_APPLICATION_PAUSED and not modern.suspended:pause_modern()
 		if what==NOTIFICATION_WM_GO_BACK_REQUEST:
@@ -1196,10 +1259,8 @@ func _notification(what:int):
 		elif shift.state=="paused" or shift.state=="complete" or shift.state=="lost":show_menu()
 		elif overlay.visible:close_modal()
 		elif venue_picker.visible:show_menu()
-		else:
-			var t:int=Time.get_ticks_msec()
-			if t-last_back<2000:get_tree().quit()
-			last_back=t
+		elif menu.visible and request_menu_exit(Time.get_ticks_msec()):
+			get_tree().quit()
 func _load_save():
 	var cfg=ConfigFile.new()
 	if cfg.load("user://bartender-mayhem.cfg")==OK:
@@ -1380,8 +1441,46 @@ func run_preparation_test():
 	await get_tree().create_timer(.3).timeout
 	get_tree().quit()
 
+func test_exit_confirmation():
+	show_menu()
+	# The very first press, even in the first millisecond, cannot exit.
+	assert(not request_menu_exit(1) and exit_notice.visible)
+	assert(exit_deadline==3001)
+	assert(request_menu_exit(3000) and not exit_notice.visible and exit_deadline==0)
+	assert(not request_menu_exit(10000))
+	expire_exit_confirmation(13000)
+	assert(exit_deadline==0 and not exit_notice.visible)
+	assert(not request_menu_exit(13000))
+	# Exactly at the deadline a new confirmation starts instead of quitting.
+	assert(not request_menu_exit(16000) and exit_notice.visible)
+	show_settings()
+	assert(exit_deadline==0 and not exit_notice.visible)
+	assert(not request_menu_exit(16001) and not exit_notice.visible)
+	close_modal()
+	assert(not request_menu_exit(16002))
+	show_og_options()
+	assert(exit_deadline==0 and not exit_notice.visible)
+	back_og_options()
+	assert(not request_menu_exit(16003))
+	var touch=InputEventScreenTouch.new();touch.pressed=true
+	_input(touch)
+	assert(exit_deadline==0 and not exit_notice.visible)
+	# Exercise the native back notification itself without exiting the test.
+	_notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	assert(exit_deadline>0 and exit_notice.visible)
+	_notification(NOTIFICATION_APPLICATION_PAUSED)
+	assert(exit_deadline==0 and not exit_notice.visible)
+	for sz in [Vector2(360,640),Vector2(720,1600),Vector2(640,360),Vector2(1536,709)]:
+		var area:=Rect2(10,30,sz.x-20,sz.y-55)
+		layout_exit_notice(area,clampf(minf(sz.x,sz.y)/720.,.75,2.1))
+		assert(area.encloses(exit_notice.get_rect()),"Exit confirmation outside safe area")
+		assert(Rect2(Vector2.ZERO,exit_notice.size).encloses(exit_message.get_rect()),"Exit label outside panel")
+	layout()
+	print("PASS: Android double-back confirmation, fresh launch, timeout, cancellation, menu navigation and safe-area layout.")
+
 func run_smoke_test():
 	preview_mode=true
+	test_exit_confirmation()
 	test_menu_layouts()
 	test_hud_layouts()
 	start_game("career")
