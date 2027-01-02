@@ -22,6 +22,14 @@ var lane_height:float=60.
 var lane_start:Array[float]=[62.,50.,38.,26.] # left customer entrances
 var lane_end:Array[float]=[240.,260.,282.,304.] # right-hand serving stations
 var rail_rise:Array[float]=[6.,8.,10.,12.]
+const GLYPH_WIDTH:=5
+const GLYPH_HEIGHT:=7
+const GLYPH_ADVANCE:=6
+const BOARD_REFERENCE_SIZE:=Vector2(320.,218.)
+const BOARD_MIN_SCALE:=.1
+const MARQUEE_CLEARANCE:=32.0
+const MESSAGE_STRIP_HEIGHT:=15.0
+const LANE_BOTTOM_MARGIN:=19.0
 const PIXEL_FONT={
 	"A":[14, 17, 17, 31, 17, 17, 17],
 	"B":[30, 17, 17, 30, 17, 17, 30],
@@ -67,6 +75,13 @@ const PIXEL_FONT={
 	":":[0, 4, 4, 0, 4, 4, 0],
 	"/":[1, 1, 2, 4, 8, 16, 16]
 }
+static var glyph_atlas:ImageTexture
+static var glyph_regions:Dictionary={}
+var scenery_layer:Node2D
+var canvas_target:CanvasItem
+var geometry_size:=Vector2.ZERO
+var geometry_portrait:bool=false
+var scenery_room:int=-1
 const CHARACTER_ATLAS=preload("res://assets/retro_characters.png")
 const INK=Color("#fff0c6")
 const CYAN=Color("#57dfb7")
@@ -81,16 +96,45 @@ const ROOMS=[
 func _ready():
 	mouse_filter=Control.MOUSE_FILTER_STOP
 	texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
+	ensure_glyph_atlas()
+	scenery_layer=Node2D.new();scenery_layer.name="StaticScenery";scenery_layer.show_behind_parent=true
+	scenery_layer.draw.connect(draw_static_scenery)
+	add_child(scenery_layer)
+	resized.connect(request_frame)
+
+static func ensure_glyph_atlas():
+	if is_instance_valid(glyph_atlas):return
+	var image:=Image.create_empty(PIXEL_FONT.size()*GLYPH_WIDTH,GLYPH_HEIGHT,false,Image.FORMAT_RGBA8)
+	image.fill(Color(1.,1.,1.,0.))
+	var index:int=0
+	for key in PIXEL_FONT:
+		var offset:int=index*GLYPH_WIDTH
+		glyph_regions[key]=Rect2(offset,0,GLYPH_WIDTH,GLYPH_HEIGHT)
+		for y in range(GLYPH_HEIGHT):
+			for x in range(GLYPH_WIDTH):
+				if int(PIXEL_FONT[key][y]) & (1<<(GLYPH_WIDTH-1-x)):image.set_pixel(offset+x,y,Color.WHITE)
+		index+=1
+	glyph_atlas=ImageTexture.create_from_image(image)
+
+func request_frame():
+	prepare_geometry()
+	if game!=null and is_instance_valid(scenery_layer) and scenery_room!=game.room_index():
+		scenery_room=game.room_index();scenery_layer.queue_redraw()
+	queue_redraw()
+
 func prepare_geometry():
-	px=maxf(.1,minf(size.x/320.,size.y/218.))
+	if size==geometry_size and portrait_layout==geometry_portrait:return
+	geometry_size=size;geometry_portrait=portrait_layout
+	if is_instance_valid(scenery_layer):scenery_layer.queue_redraw()
+	px=maxf(BOARD_MIN_SCALE,minf(size.x/BOARD_REFERENCE_SIZE.x,size.y/BOARD_REFERENCE_SIZE.y))
 	logical=size/px
-	lane_top=32.
-	lane_height=maxf(30.,(logical.y-lane_top-19.)/RetroRushState.LANES)
+	lane_top=MARQUEE_CLEARANCE
+	lane_height=maxf(30.,(logical.y-lane_top-LANE_BOTTOM_MARGIN)/RetroRushState.LANES)
 	if portrait_layout:
 		lane_height=logical.y*PHONE_LANE_STEP
 		# Keep the marquee clearance even on the shortest handsets.
-		lane_top=maxf(32.,logical.y*PHONE_FIRST_CENTER-lane_height*.64)
-		lane_height=minf(lane_height,(logical.y-lane_top-19.)/RetroRushState.LANES)
+		lane_top=maxf(MARQUEE_CLEARANCE,logical.y*PHONE_FIRST_CENTER-lane_height*.64)
+		lane_height=minf(lane_height,(logical.y-lane_top-LANE_BOTTOM_MARGIN)/RetroRushState.LANES)
 	# Four banks recede toward the top of the room, with individual
 	# oblique counter tops. Keep the normalized simulation unchanged:
 	# x=0 is the right-hand tap, x=1 the left-hand entrance.
@@ -115,7 +159,7 @@ func _gui_input(event:InputEvent):
 	if hit:
 		prepare_geometry()
 		var lane:int=floori((event.position.y/px-lane_top)/lane_height)
-		if event.position.y/px>=(29. if portrait_layout else lane_top) and event.position.y/px<logical.y-15.:
+		if event.position.y/px>=(29. if portrait_layout else lane_top) and event.position.y/px<logical.y-MESSAGE_STRIP_HEIGHT:
 			lane=closest_lane(event.position)
 		if lane>=0 and lane<RetroRushState.LANES:
 			lane_tapped.emit(lane);accept_event()
@@ -131,20 +175,17 @@ func closest_lane(pos:Vector2)->int:
 		if distance<best:best=distance;closest=lane
 	return closest
 func rect(x:float,y:float,w:float,h:float,c:Color):
-	draw_rect(Rect2(roundf(x),roundf(y),maxf(1.,roundf(x+w)-roundf(x)),maxf(1.,roundf(y+h)-roundf(y))),c)
+	canvas_target.draw_rect(Rect2(roundf(x),roundf(y),maxf(1.,roundf(x+w)-roundf(x)),maxf(1.,roundf(y+h)-roundf(y))),c)
 func txt(value:String,x:float,y:float,s:int,c:Color):
-	var dot:float=maxf(1.,roundf(float(s)/7.))
+	var dot:float=maxf(1.,roundf(float(s)/GLYPH_HEIGHT))
 	for i in range(value.length()):
 		var key:String=value[i].to_upper()
-		if not PIXEL_FONT.has(key):continue
-		var rows:Array=PIXEL_FONT[key]
-		for row in range(7):
-			for col in range(5):
-				if int(rows[row]) & (1<<(4-col)):
-					rect(x+i*6.*dot+col*dot,y-(7-row)*dot,dot,dot,c)
+		if not glyph_regions.has(key):continue
+		var dest:=Rect2(roundf(x+i*GLYPH_ADVANCE*dot),roundf(y-GLYPH_HEIGHT*dot),GLYPH_WIDTH*dot,GLYPH_HEIGHT*dot)
+		canvas_target.draw_texture_rect_region(glyph_atlas,dest,glyph_regions[key],c)
 func center(value:String,y:float,s:int,c:Color):
-	var dot:float=maxf(1.,roundf(float(s)/7.))
-	var w:float=value.length()*6.*dot-dot
+	var dot:float=maxf(1.,roundf(float(s)/GLYPH_HEIGHT))
+	var w:float=value.length()*GLYPH_ADVANCE*dot-dot
 	txt(value,(logical.x-w)*.5,y,s,c)
 func x_at(lane:int,position:float)->float:
 	return lerpf(lane_end[lane]-5.,lane_start[lane]+5.,position)
@@ -176,13 +217,13 @@ func bartender_bounds(lane:int,position:float)->Rect2:
 	var foot:float=point.y+counter_face(lane)+3.
 	return Rect2(x,foot-17.5*unit,14.*unit,17.5*unit)
 func poly(points:Array[Vector2],color:Color):
-	draw_colored_polygon(PackedVector2Array(points),color)
+	canvas_target.draw_colored_polygon(PackedVector2Array(points),color)
 func character(row:int,pose:int,position:Vector2,unit:float,mirror:bool=false):
 	var w:float=14.*unit
 	var h:float=17.5*unit
 	var dest:=Rect2(position.x,position.y,w,h)
 	if mirror:dest=Rect2(position.x+w,position.y,-w,h)
-	draw_texture_rect_region(CHARACTER_ATLAS,dest,Rect2(pose*32,row*40,32,40))
+	canvas_target.draw_texture_rect_region(CHARACTER_ATLAS,dest,Rect2(pose*32,row*40,32,40))
 func patron(g:Dictionary,leaving:bool=false):
 	var unit:float=actor_unit(g.lane)
 	var bounds:Rect2=guest_bounds(g.lane,g.x)
@@ -205,7 +246,7 @@ func bartender(lane:int):
 	if game.pouring:
 		var tap:Vector2=rail_point(lane,.055)
 		rect(tap.x-6.,tap.y-19.,12.,4.,Color("#141b29"))
-		if game.fill>0.:rect(tap.x-5.,tap.y-18.,10.*game.fill,2.,CYAN if game.fill>=.999 else GOLD)
+		if game.fill>0.:rect(tap.x-5.,tap.y-18.,10.*game.fill,2.,CYAN if game.fill>=RetroRushState.FILL_READY else GOLD)
 func glass(lane:int,pos:float,empty:bool,tip:bool=false):
 	var point:Vector2=rail_point(lane,clampf(pos,-.025,1.045))
 	# Large readable pixel mug, with handle and unmistakable foam/empty
@@ -284,8 +325,8 @@ func landscape_wing(room:Dictionary,x:float,width:float,top:float,bottom:float):
 			2: # side speaker cabinets
 				for k in range(2):
 					var sy:float=by+bh*(.30+.40*k)
-					draw_circle(Vector2(cx,sy),minf(7.,bh*.16),room.wall.darkened(.62),true,-1.,false)
-					draw_circle(Vector2(cx,sy),minf(3.,bh*.07),room.detail.darkened(.55),true,-1.,false)
+					canvas_target.draw_circle(Vector2(cx,sy),minf(7.,bh*.16),room.wall.darkened(.62),true,-1.,false)
+					canvas_target.draw_circle(Vector2(cx,sy),minf(3.,bh*.07),room.detail.darkened(.55),true,-1.,false)
 			3: # low-lit airlock controls
 				rect(bx+5.,by+5.,bay_w-10.,bh-10.,room.floor.darkened(.35))
 				for k in range(3):rect(cx-7.+k*6.,by+bh*.45,3.,4.,room.detail.darkened(.57))
@@ -297,7 +338,7 @@ func scenery(room:Dictionary):
 	# A broad original stage apron, deeper front faces and strong color
 	# separation echo the clarity of vintage arcade graphics.
 	var back_y:float=lane_top-2.
-	var front_y:float=logical.y-15.
+	var front_y:float=logical.y-MESSAGE_STRIP_HEIGHT
 	var back_l:float=maxf(0.,lane_start[0]-14.)
 	var back_r:float=minf(logical.x,lane_end[0]+14.)
 	var front_l:float=0. if portrait_layout else maxf(0.,lane_start[3]-25.)
@@ -305,8 +346,8 @@ func scenery(room:Dictionary):
 	poly([Vector2(back_l,back_y),Vector2(back_r,back_y),Vector2(front_r,front_y),Vector2(front_l,front_y)],room.floor)
 	poly([Vector2(0.,back_y),Vector2(back_l,back_y),Vector2(front_l,front_y),Vector2(0.,front_y)],room.wall)
 	poly([Vector2(back_r,back_y),Vector2(logical.x,back_y),Vector2(logical.x,front_y),Vector2(front_r,front_y)],room.wall.darkened(.18))
-	draw_line(Vector2(back_l,back_y),Vector2(front_l,front_y),room.detail.darkened(.18),2.,false)
-	draw_line(Vector2(back_r,back_y),Vector2(front_r,front_y),room.detail.darkened(.18),2.,false)
+	canvas_target.draw_line(Vector2(back_l,back_y),Vector2(front_l,front_y),room.detail.darkened(.18),2.,false)
+	canvas_target.draw_line(Vector2(back_r,back_y),Vector2(front_r,front_y),room.detail.darkened(.18),2.,false)
 	if not portrait_layout:
 		landscape_wing(room,0.,front_l,back_y,front_y)
 		landscape_wing(room,front_r,logical.x-front_r,back_y,front_y)
@@ -320,11 +361,11 @@ func scenery(room:Dictionary):
 		var face:float=counter_face(lane)
 		var floor_left:Vector2=left+Vector2(-10.,face+7.)
 		var floor_right:Vector2=right+Vector2(10.,face+7.)
-		draw_line(floor_left,floor_right,room.tile,1.,false)
+		canvas_target.draw_line(floor_left,floor_right,room.tile,1.,false)
 		for j in range(9):
 			var t:float=float(j)/8.
 			var pt:Vector2=floor_left.lerp(floor_right,t)
-			draw_line(pt,pt+Vector2(-3.+6.*t,4.),room.tile.darkened(.2),1.,false)
+			canvas_target.draw_line(pt,pt+Vector2(-3.+6.*t,4.),room.tile.darkened(.2),1.,false)
 		# Original entrance pockets, color-coded portal and tap base.
 		var y:float=left.y-counter_depth(lane)-11.
 		rect(start-12.,y-2.,13.,15.,Color("#17202e"))
@@ -367,22 +408,22 @@ func draw_counter(room:Dictionary,lane:int):
 	poly([left,right,right+back,left+back],room.bar.lightened(.18))
 	poly([left,right,right+down,left+down],room.bar.darkened(.33))
 	poly([right,right+back,right+back+down,right+down],room.bar.darkened(.47))
-	draw_line(left+back,right+back,room.bar.lightened(.44),1.,false)
-	draw_line(left+back*.30,right+back*.30,room.bar.lightened(.29),1.,false)
-	draw_line(left+Vector2(0.,1.),right+Vector2(0.,1.),room.trim.darkened(.18),2.,false)
-	draw_line(left+down,right+down,room.detail.darkened(.20),1.,false)
+	canvas_target.draw_line(left+back,right+back,room.bar.lightened(.44),1.,false)
+	canvas_target.draw_line(left+back*.30,right+back*.30,room.bar.lightened(.29),1.,false)
+	canvas_target.draw_line(left+Vector2(0.,1.),right+Vector2(0.,1.),room.trim.darkened(.18),2.,false)
+	canvas_target.draw_line(left+down,right+down,room.detail.darkened(.20),1.,false)
 	for j in range(8):
 		var a:Vector2=left.lerp(right,float(j+.10)/8.)
 		var b:Vector2=left.lerp(right,float(j+.88)/8.)
 		var d1:=Vector2(0.,3.)
 		var d2:=Vector2(0.,maxf(4.,face-2.))
 		poly([a+d1,b+d1,b+d2,a+d2],room.bar.darkened(.43))
-		draw_line(a+d1,b+d1,room.bar.darkened(.13),1.,false)
+		canvas_target.draw_line(a+d1,b+d1,room.bar.darkened(.13),1.,false)
 		if game.room_index() in [1,3]:
-			draw_line(a+Vector2(1.,face*.56),b+Vector2(-1.,face*.56),room.detail.darkened(.45),1.,false)
+			canvas_target.draw_line(a+Vector2(1.,face*.56),b+Vector2(-1.,face*.56),room.detail.darkened(.45),1.,false)
 	# Service tap with an outlined stem, highlighted spout and a bright
 	# catch-zone stripe, readable even at the smallest phone width.
-	var catch_pos:Vector2=rail_point(lane,.075)
+	var catch_pos:Vector2=rail_point(lane,RetroRushState.CATCH_AT)
 	rect(right.x-1.,right.y-15.,6.,17.,Color("#151a29"))
 	rect(right.x,right.y-14.,3.,14.,room.trim.darkened(.16))
 	rect(right.x-7.,right.y-15.,11.,4.,Color("#151a29"))
@@ -391,8 +432,8 @@ func draw_counter(room:Dictionary,lane:int):
 	rect(right.x,right.y-18.,3.,4.,room.detail)
 	var marker:Color=CYAN if active else room.trim.darkened(.53)
 	if imminent:marker=CYAN if active else (GOLD if int(game.clock*7.)%2==0 else room.trim.darkened(.5))
-	draw_line(catch_pos+Vector2(-6.,-2.),catch_pos+Vector2(6.,-2.),marker,2.,false)
-	draw_line(right+Vector2(7.,-4.),right+Vector2(7.,face+2.),marker,2.,false)
+	canvas_target.draw_line(catch_pos+Vector2(-6.,-2.),catch_pos+Vector2(6.,-2.),marker,2.,false)
+	canvas_target.draw_line(right+Vector2(7.,-4.),right+Vector2(7.,face+2.),marker,2.,false)
 	var label_x:float=4. if portrait_layout else maxf(4.,left.x-23.)
 	txt(str(lane+1),label_x,top+12,7,marker if portrait_layout or active or imminent else room.trim.darkened(.26))
 	if active:
@@ -400,12 +441,20 @@ func draw_counter(room:Dictionary,lane:int):
 		rect(bracket_x,top+2,3,lane_height-4,CYAN)
 		rect(bracket_x-8.,top+2,10,2,CYAN)
 		rect(bracket_x-8.,top+lane_height-4,10,2,CYAN)
+func draw_static_scenery():
+	if game==null:return
+	prepare_geometry()
+	canvas_target=scenery_layer
+	canvas_target.draw_set_transform(Vector2.ZERO,0.,Vector2(px,px))
+	scenery(ROOMS[game.room_index()])
+	canvas_target=null
+
 func _draw():
 	if game==null:return
 	prepare_geometry()
-	draw_set_transform(Vector2.ZERO,0.,Vector2(px,px))
+	canvas_target=self
+	canvas_target.draw_set_transform(Vector2.ZERO,0.,Vector2(px,px))
 	var room:Dictionary=ROOMS[game.room_index()]
-	scenery(room)
 	# Back-to-front compositing: each patron is occluded by their own
 	# counter, drinks sit on top, and the bartender is in the near aisle.
 	for lane in range(RetroRushState.LANES):
@@ -425,11 +474,12 @@ func _draw():
 			rect(pt.x-3.,pt.y-7.,6.,5.,GOLD)
 			rect(pt.x-2.,pt.y-6.,3.,2.,INK)
 		if game.selected==lane:bartender(lane)
-	rect(0,logical.y-15,logical.x,15,Color("#16182b"))
-	rect(0,logical.y-15,logical.x,1,room.detail.darkened(.2))
+	rect(0,logical.y-MESSAGE_STRIP_HEIGHT,logical.x,MESSAGE_STRIP_HEIGHT,Color("#16182b"))
+	rect(0,logical.y-MESSAGE_STRIP_HEIGHT,logical.x,1,room.detail.darkened(.2))
 	var message:String=game.message if game.message_time>0 else ("TIP EXPRESS  •  CATCH ONLY" if game.state=="bonus" else ("HOLD SERVE  •  RELEASE WHEN FULL" if game.fill_required else "TAP SERVE  •  CATCH EMPTY GLASSES"))
 	center(message,logical.y-4.,7,GOLD if game.message_time>0 else INK)
 	if game.state=="between":
 		rect(logical.x*.15,logical.y*.38,logical.x*.70,34,Color("#101621"))
 		rect(logical.x*.15,logical.y*.38,logical.x*.70,2,CYAN)
 		center("STAGE COMPLETE",logical.y*.38+22.,14,CYAN)
+	canvas_target=null

@@ -30,23 +30,23 @@ func set_quality(value:bool):
 	if is_instance_valid(board):
 		var modern_board:ModernLaneBoard=board
 		modern_board.set_quality(value)
-func refresh():
-	super.refresh()
-	var state:ModernLaneState=game
-	title_label.text=ShiftState.VENUES[state.venue].name
+func hud_context()->String:return (game as ModernLaneState).mode
+func hud_title()->String:return ShiftState.VENUES[(game as ModernLaneState).venue].name
+func hud_wave()->String:return ("WAVE " if (game as ModernLaneState).mode=="practice" else "LEVEL ")+str(game.wave)
+func hud_lives()->String:return "PRACTICE ∞" if (game as ModernLaneState).mode=="practice" else "LIVES "+str(game.lives())
+func hud_best()->String:return "STREAK ×"+str(maxi(1,game.streak))
+func fit_title():
 	fit(title_label,maxf(12.,title_label.size.y*(.52 if board.portrait_layout else .37)),title_label.size.x)
-	wave_label.text=("WAVE " if state.mode=="practice" else "LEVEL ")+str(state.wave)
-	life_label.text="PRACTICE ∞" if state.mode=="practice" else "LIVES "+str(state.lives())
-	best_label.text="STREAK ×"+str(maxi(1,state.streak))
+func suspension_changed():
 	if is_instance_valid(board):
-		var modern_board:ModernLaneBoard=board
-		modern_board.refresh_labels()
+		(board as ModernLaneBoard).set_render_suspended(suspended)
 func layout_in(area:Rect2,whole:Vector2):
 	super.layout_in(area,whole)
 	if is_instance_valid(board):
 		var modern_board:ModernLaneBoard=board
 		modern_board.frame_scene()
 	refresh()
+	fit_title()
 func consume_events():
 	var modern_board:ModernLaneBoard=board
 	var state:ModernLaneState=game
@@ -72,6 +72,6 @@ func consume_events():
 		else:game_ended.emit(game.score)
 func _process(delta:float):
 	if not active or suspended or simulate:return
-	game.tick(delta);consume_events();refresh()
+	game.tick(delta);consume_events();refresh(false)
 	var modern_board:ModernLaneBoard=board
 	modern_board.sync_scene(delta)

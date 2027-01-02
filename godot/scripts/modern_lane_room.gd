@@ -44,7 +44,29 @@ var pool_full:Array[Node3D]=[]
 var pool_empty:Array[Node3D]=[]
 var pool_tip:Array[Node3D]=[]
 var held:Dictionary={}
-var guest_times:Dictionary={}
+var guest_rigs:Dictionary={}
+var live_guest_ids:Dictionary={}
+var accent_lane:int=-1
+enum PropKind { FULL_GLASS, EMPTY_GLASS, CASH_TIP }
+const HELD_GLASS_SCALE:=.74
+const HELD_GLASS_OFFSET:=Vector3(0,.025,.025)
+const PLAYER_GLASS_OFFSET:=Vector3(0,.045,0)
+const SIDE_VIEW_DEPTH_SCALE:=1.35
+const GUEST_MOTION_EPSILON:=.001
+const PLAYER_MOTION_EPSILON:=.006
+const ANIMATION_REFERENCE_SPEED:=1.65
+const ANIMATION_MIN_PACE:=.35
+const ANIMATION_MAX_PACE:=2.15
+const SIP_POSE_END:=1.26
+const SIP_POSE_SPAN:=1.2
+const SIP_POSE_CLAMP:=1.3
+const PUSH_POSE_PROGRESS:=.14
+const INACTIVE_ACCENT_DARKEN:=.70
+const ACTIVE_ACCENT_ENERGY:=1.1
+const INACTIVE_ACCENT_ENERGY:=.25
+const POUR_POSE_PROGRESS:=.19
+const SERVE_POSE_PROGRESS:=.28
+const IDLE_BARTENDER_ANGLE:=-PI*.76
 var player_glass:Node3D
 var pour_liquid:MeshInstance3D
 var player_lane:int=-1
@@ -88,7 +110,7 @@ func set_venue(index:int):
 	clear_lane_actors()
 	if is_instance_valid(architecture):remove_child(architecture);architecture.queue_free()
 	architecture=Node3D.new();architecture.name="FourLaneVenue";add_child(architecture)
-	rails.clear();taps.clear();entries.clear();accents.clear()
+	rails.clear();taps.clear();entries.clear();accents.clear();accent_lane=-1
 	var v:Dictionary=ShiftState.VENUES[index]
 	accent=v.accent
 	key_light.rotation_degrees=Vector3(-58,-18,0)
@@ -293,9 +315,7 @@ func reset_visual_actors():
 	for person in actors.values():
 		if is_instance_valid(person):person.hide()
 	clear_customers()
-	for a in held.values():
-		if is_instance_valid(a):a.hide();a.queue_free()
-	held.clear();guest_times.clear()
+	held.clear();guest_rigs.clear();live_guest_ids.clear()
 	for pool in [pool_full,pool_empty,pool_tip]:
 		for a in pool:
 			if is_instance_valid(a):a.hide()
@@ -304,9 +324,7 @@ func reset_visual_actors():
 
 func clear_lane_actors():
 	clear_customers()
-	for a in held.values():
-		if is_instance_valid(a):a.queue_free()
-	held.clear();guest_times.clear()
+	held.clear();guest_rigs.clear();live_guest_ids.clear()
 	for pool in [pool_full,pool_empty,pool_tip]:
 		for a in pool:
 			if is_instance_valid(a):a.queue_free()
@@ -370,87 +388,105 @@ func new_cash_tip(parent:Node3D)->Node3D:
 	return cash
 func update_pool(pool:Array[Node3D],data:Array[Dictionary],kind:int):
 	while pool.size()<data.size():
-		if kind==2:
+		if kind==PropKind.CASH_TIP:
 			pool.append(new_cash_tip(customers))
 		else:
-			var glass_node:=new_cup(customers,kind==1)
+			var glass_node:=new_cup(customers,kind==PropKind.EMPTY_GLASS)
 			glass_node.scale=Vector3.ONE*ACTIVE_GLASS_SCALE;pool.append(glass_node)
 	for i in range(pool.size()):
 		var obj:Node3D=pool[i]
-		obj.visible=i<data.size()
-		if obj.visible:
+		var should_show:bool=i<data.size()
+		if obj.visible!=should_show:obj.visible=should_show
+		if should_show:
 			var item:Dictionary=data[i]
 			obj.position=rail_point(item.lane,item.x)
 func update_guests(game_state:RetroRushState,dt:float):
-	var live:Dictionary={}
-	for g in game_state.guests+game_state.departing:
-		var id:int=g.id
-		live[id]=true
-		var fresh:bool=not actors.has(id)
-		if fresh:actors[id]=make_patron({"id":id,"patron":g.kind})
-		var person:Node3D=actors[id]
-		person.scale=Vector3.ONE*render_actor_scale()
-		var target:Vector3=guest_point(g.lane,g.x)
-		var travel:Vector3=Vector3.ZERO if fresh or dt<=0. else target-person.position
-		person.position=target
-		var leaving:bool=not g.has("phase")
-		var phase:String=g.get("phase","leave")
-		# PatronRig's sculpted face and toes are on local +Z. Align
-		# that axis to real world travel, not the viewing camera.
-		var moving:bool=travel.length()>.001 and dt>0.
-		var desired:float=-PI/2. if leaving or phase=="push" else PI/2.
-		if phase=="drink" and not moving:desired=0. # Face across the rail toward the service aisle.
-		elif moving:desired=atan2(travel.x,travel.z)
-		person.rotation.y=desired
-		var rig:PatronRig=person.get_node("RenderedPatron")
-		# Slightly fuller front-to-back volume for the true side-on view.
-		rig.scale.z=1.35
-		rig.set_playfield_readability(actor_readability())
-		var pace:float=clampf(travel.length()/maxf(dt,.001)/1.65,.35,2.15)
-		var action:String=""
-		var progress:float=0.
-		if phase=="drink":
-			action="serve";progress=clampf(1.26-float(g.drink_left)/(.75+float(g.kind)*.14)*1.2,0.,1.3)
-		elif phase=="push":
-			action="serve";progress=.14
-		elif leaving:action="";progress=0.
-		rig.animate(dt,moving,clampf(float(g.x),0.,1.),action,progress,pace)
-		if phase in ["drink","push"]:
-			if not held.has(id):held[id]=new_cup(person,false);held[id].scale=Vector3.ONE*.74
-			held[id].position=rig.transform*rig.hand_position()+Vector3(0,.025,.025)
-		elif held.has(id):
-			held[id].queue_free();held.erase(id)
+	live_guest_ids.clear()
+	# No concatenated guests+departing array every frame.
+	for g in game_state.guests:update_guest(g,dt)
+	for g in game_state.departing:update_guest(g,dt)
 	for id in actors.keys():
-		if not live.has(id):
-			actors[id].queue_free();actors.erase(id)
-			if held.has(id):held.erase(id)
+		if not live_guest_ids.has(id):
+			# The held glass belongs to this actor; release it with its parent.
+			actors[id].hide();actors[id].queue_free();actors.erase(id)
+			held.erase(id);guest_rigs.erase(id)
+
+func update_guest(g:Dictionary,dt:float):
+	var id:int=g.id
+	live_guest_ids[id]=true
+	var fresh:bool=not actors.has(id)
+	if fresh:
+		var person:=make_patron({"id":id,"patron":g.kind})
+		actors[id]=person
+		var new_rig:PatronRig=person.get_node("RenderedPatron")
+		new_rig.scale.z=SIDE_VIEW_DEPTH_SCALE
+		guest_rigs[id]=new_rig
+	var person:Node3D=actors[id]
+	var scale_target:Vector3=Vector3.ONE*render_actor_scale()
+	if person.scale!=scale_target:person.scale=scale_target
+	var target:Vector3=guest_point(g.lane,g.x)
+	var travel:Vector3=Vector3.ZERO if fresh or dt<=0. else target-person.position
+	person.position=target
+	var phase:String=g.get("phase","leave")
+	var leaving:bool=phase=="leave"
+	var distance:float=travel.length()
+	var moving:bool=distance>GUEST_MOTION_EPSILON and dt>0.
+	# PatronRig's sculpted face and toes are on local +Z.
+	var desired:float=-PI/2. if leaving or phase=="push" else PI/2.
+	if phase=="drink" and not moving:desired=0.
+	elif moving:desired=atan2(travel.x,travel.z)
+	person.rotation.y=desired
+	var rig:PatronRig=guest_rigs[id]
+	rig.set_playfield_readability(actor_readability())
+	var pace:float=clampf(distance/maxf(dt,GUEST_MOTION_EPSILON)/ANIMATION_REFERENCE_SPEED,ANIMATION_MIN_PACE,ANIMATION_MAX_PACE)
+	var action:String=""
+	var progress:float=0.
+	if phase=="drink":
+		action="serve";progress=clampf(SIP_POSE_END-float(g.drink_left)/RetroRushState.drink_duration(g.kind)*SIP_POSE_SPAN,0.,SIP_POSE_CLAMP)
+	elif phase=="push":
+		action="serve";progress=PUSH_POSE_PROGRESS
+	rig.animate(dt,moving,clampf(float(g.x),0.,1.),action,progress,pace)
+	if phase=="drink" or phase=="push":
+		if not held.has(id):
+			var mug:=new_cup(person,false)
+			mug.scale=Vector3.ONE*HELD_GLASS_SCALE;held[id]=mug
+		var glass:Node3D=held[id]
+		glass.show()
+		glass.position=rig.transform*rig.hand_position()+HELD_GLASS_OFFSET
+	elif held.has(id):
+		# The same patron can be served repeatedly; retain one hidden glass.
+		# Its parent still frees it when the patron leaves.
+		held[id].hide()
 
 func sync_lanes(game_state:ModernLaneState,dt:float):
 	if theme_index!=game_state.venue:set_venue(game_state.venue)
 	if not is_instance_valid(bartender):return
 	update_guests(game_state,dt)
-	update_pool(pool_full,game_state.cups,0)
-	update_pool(pool_empty,game_state.returns,1)
-	update_pool(pool_tip,game_state.tips,2)
-	for lane in range(accents.size()):
-		var c:Color=accent if lane==game_state.selected else accent.darkened(.70)
-		accents[lane].albedo_color=c;accents[lane].emission=c
-		accents[lane].emission_energy_multiplier=1.1 if lane==game_state.selected else .25
+	update_pool(pool_full,game_state.cups,PropKind.FULL_GLASS)
+	update_pool(pool_empty,game_state.returns,PropKind.EMPTY_GLASS)
+	update_pool(pool_tip,game_state.tips,PropKind.CASH_TIP)
+	if accent_lane!=game_state.selected:
+		accent_lane=game_state.selected
+		for lane in range(accents.size()):
+			var c:Color=accent if lane==accent_lane else accent.darkened(INACTIVE_ACCENT_DARKEN)
+			accents[lane].albedo_color=c;accents[lane].emission=c
+			accents[lane].emission_energy_multiplier=ACTIVE_ACCENT_ENERGY if lane==accent_lane else INACTIVE_ACCENT_ENERGY
 	var target:Vector3=bartender_point(game_state.selected,game_state.player_pos)
 	var prior:Vector3=bartender.position
 	if player_lane<0 or dt<=0.:bartender.position=target
 	else:bartender.position=move_bartender(prior,target,dt)
 	var travel:Vector3=Vector3.ZERO if player_lane<0 or dt<=0. else bartender.position-prior
-	var moving:bool=travel.length()>.006 and dt>0.
+	var distance:float=travel.length()
+	var moving:bool=distance>PLAYER_MOTION_EPSILON and dt>0.
 	var pouring:bool=game_state.pouring or serve_anim>0.
 	# Walk facing travel, then face diagonally across the counter
 	# toward the guests when stationary at the serving side.
 	if moving:bartender.rotation.y=atan2(travel.x,travel.z)
-	else:bartender.rotation.y=-PI*.76
-	var pace:float=clampf(travel.length()/maxf(dt,.001)/1.65,.35,2.15)
-	bartender_rig.animate(dt,moving,1.,"serve" if pouring else "",.19 if game_state.pouring else .28,pace)
+	else:bartender.rotation.y=IDLE_BARTENDER_ANGLE
+	var pace:float=clampf(distance/maxf(dt,GUEST_MOTION_EPSILON)/ANIMATION_REFERENCE_SPEED,ANIMATION_MIN_PACE,ANIMATION_MAX_PACE)
+	bartender_rig.animate(dt,moving,1.,"serve" if pouring else "",POUR_POSE_PROGRESS if game_state.pouring else SERVE_POSE_PROGRESS,pace)
 	player_glass.visible=pouring
-	player_glass.position=bartender_rig.transform*bartender_rig.hand_position()+Vector3(0,.045,0)
+	if pouring:player_glass.position=bartender_rig.transform*bartender_rig.hand_position()+PLAYER_GLASS_OFFSET
 	serve_anim=maxf(0.,serve_anim-dt);player_lane=game_state.selected
 
 func set_quality(high:bool):

@@ -72,6 +72,12 @@ jobs:
           grep -q "PASS: baked rigs, loading feedback" /tmp/bartender-prep.log
           timeout 110 godot --headless --path godot -- --smoke-test --safe-preview 2>&1 | tee /tmp/bartender-smoke.log
           ! grep -q "SCRIPT ERROR" /tmp/bartender-smoke.log
+      - name: Compare seeded gameplay traces and profile CPU hot paths
+        run: |
+          set -o pipefail
+          timeout 90 godot --headless --path godot --script res://tests/performance_audit.gd -- --safe-preview 2>&1 | tee /tmp/last-call-performance.log
+          ! grep -E "SCRIPT ERROR|RULE TRACE CHANGED" /tmp/last-call-performance.log
+          test "$(grep -c '^TRACE ' /tmp/last-call-performance.log)" -eq 8
       - name: Exercise real loading and staged transitions with the GL renderer
         continue-on-error: true
         run: |
@@ -123,23 +129,23 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Last-Call-v0.6.5-previews
+          name: Last-Call-v0.6.6-previews
           path: previews/*.png
           if-no-files-found: warn
       - name: Export native Android APK
         run: |
           mkdir -p "$PWD/godot/build"
-          godot --headless --path godot --export-debug Android "$PWD/godot/build/Last-Call-v0.6.5.apk"
-          test -s godot/build/Last-Call-v0.6.5.apk
-          unzip -t godot/build/Last-Call-v0.6.5.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose godot/build/Last-Call-v0.6.5.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging godot/build/Last-Call-v0.6.5.apk > /tmp/last-call-badging.txt
-          grep -F "package: name='com.pavsoftworks.bartendermayhem' versionCode='35' versionName='0.6.5'" /tmp/last-call-badging.txt
+          godot --headless --path godot --export-debug Android "$PWD/godot/build/Last-Call-v0.6.6.apk"
+          test -s godot/build/Last-Call-v0.6.6.apk
+          unzip -t godot/build/Last-Call-v0.6.6.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose godot/build/Last-Call-v0.6.6.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging godot/build/Last-Call-v0.6.6.apk > /tmp/last-call-badging.txt
+          grep -F "package: name='com.pavsoftworks.bartendermayhem' versionCode='36' versionName='0.6.6'" /tmp/last-call-badging.txt
           grep -Fx "application-label:'Last Call'" /tmp/last-call-badging.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: Last-Call-v0.6.5-APK
-          path: godot/build/Last-Call-v0.6.5.apk
+          name: Last-Call-v0.6.6-APK
+          path: godot/build/Last-Call-v0.6.6.apk
           if-no-files-found: error
       - name: Export browser edition with the single-threaded WebGL renderer
         run: |
@@ -153,6 +159,6 @@ jobs:
           ls -lh godot/build/web
       - uses: actions/upload-artifact@v4
         with:
-          name: Last-Call-v0.6.5-Web
+          name: Last-Call-v0.6.6-Web
           path: godot/build/web/
           if-no-files-found: error

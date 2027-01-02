@@ -88,9 +88,9 @@ var toast:Label
 var toast_time:float=0.0
 var overlay_kind:String=""
 var saved_best:int=0
-var effects_volume:float=.8
-var music_volume:float=.65
-var ambience_volume:float=.28
+var effects_volume:float=DEFAULT_EFFECTS_VOLUME
+var music_volume:float=DEFAULT_MUSIC_VOLUME
+var ambience_volume:float=DEFAULT_AMBIENCE_VOLUME
 var muted:bool=false
 var music_player:AudioStreamPlayer
 var ambience_player:AudioStreamPlayer
@@ -107,6 +107,29 @@ var preview_path:String=""
 var preview_mode:bool=false
 # A fresh launch or a canceled/expired confirmation must never count as a first press.
 const EXIT_CONFIRM_MS:int=3000
+const SAFE_AREA_POLL_SECONDS:=.6
+const SAFE_AREA_REFERENCE_PX:=720.0
+const SAFE_AREA_MIN_SCALE:=.8
+const SAFE_AREA_MAX_SCALE:=2.0
+const PORTRAIT_SAFE_TOP_PX:=64.0
+const PORTRAIT_SAFE_BOTTOM_PX:=26.0
+const LANDSCAPE_SAFE_TOP_PX:=39.0
+const LANDSCAPE_SAFE_BOTTOM_PX:=14.0
+const SAVE_FILENAME:="bartender-mayhem.cfg"
+const SAVE_PATH:="user://"+SAVE_FILENAME
+const DEFAULT_MUSIC_VOLUME:=.65
+const DEFAULT_EFFECTS_VOLUME:=.8
+const DEFAULT_AMBIENCE_VOLUME:=.28
+# Ordered preparation pipeline. The warm scene stages only run during downtime.
+enum PrepStage { WALL_ART, PATRON_A, PATRON_B, MUSIC, SERVE_EFFECT, AMBIENCE, WARM_SCENE, FINISH_WARM, COMPLETE }
+const PREP_INITIAL_DELAY_SECONDS:=.35
+const PREP_LOADING_FRAME_SECONDS:=.08
+const PREP_PLAY_INTERVAL_SECONDS:=.16
+const PREP_INTERMISSION_INTERVAL_SECONDS:=.04
+const PREP_MENU_INTERVAL_SECONDS:=.12
+const PREP_MENU_RETRY_SECONDS:=.25
+const PREP_PLAY_START_SECONDS:=1.0
+const LOADING_METER_HEIGHT_PX:=12.0
 var exit_deadline:int=0
 var exit_notice:Panel
 var exit_message:Label
@@ -114,8 +137,8 @@ var bg_rect:ColorRect
 # A small, frame-budgeted preparation queue. Asset reads happen one at a
 # time; the second complete 3D world is built/rendered only during downtime.
 var prep_index:int=-1
-var prep_step:int=0
-var prep_delay:float=.35
+var prep_step:int=PrepStage.WALL_ART
+var prep_delay:float=PREP_INITIAL_DELAY_SECONDS
 var pending_start:Dictionary={}
 var prep_meter:ProgressBar
 
@@ -398,7 +421,7 @@ func build_modern():
 func reset_preparation(index:int):
 	var board:ModernLaneBoard=modern.board
 	board.discard_staged()
-	prep_index=index;prep_step=0;prep_delay=0.
+	prep_index=index;prep_step=PrepStage.WALL_ART;prep_delay=0.
 
 func request_modern(mode:String,index:int=0):
 	# Smoke tests exercise synchronous simulation transitions. The real
@@ -414,28 +437,28 @@ func request_modern(mode:String,index:int=0):
 	modern.end_run()
 	pending_start={"mode":mode,"index":index}
 	if prep_index!=index:reset_preparation(index)
-	elif prep_step>=6:prep_step=6
+	elif prep_step>=PrepStage.WARM_SCENE:prep_step=PrepStage.WARM_SCENE
 	# Give the browser/phone time to present the overlay BEFORE work.
-	prep_delay=.08
+	prep_delay=PREP_LOADING_FRAME_SECONDS
 	modal_start("loading","OPENING THE BAR",ShiftState.VENUES[index].name+" • Preparing graphics and sound")
 	prep_meter=ProgressBar.new()
-	prep_meter.min_value=0;prep_meter.max_value=8;prep_meter.value=prep_step
-	prep_meter.show_percentage=false;prep_meter.custom_minimum_size.y=12
+	prep_meter.min_value=0;prep_meter.max_value=PrepStage.COMPLETE;prep_meter.value=prep_step
+	prep_meter.show_percentage=false;prep_meter.custom_minimum_size.y=LOADING_METER_HEIGHT_PX
 	modal_content.add_child(prep_meter)
 	layout_modal()
 
 func prepare_step(index:int,allow_scene:bool):
 	var board:ModernLaneBoard=modern.board
 	if prep_index!=index:reset_preparation(index)
-	if prep_step>=8:return
-	if prep_step>=6 and not allow_scene:return
+	if prep_step>=PrepStage.COMPLETE:return
+	if prep_step>=PrepStage.WARM_SCENE and not allow_scene:return
 	match prep_step:
-		0,1,2:board.preload_art(index,prep_step)
-		3:get_track(ShiftState.VENUES[index].track)
-		4:get_track("fx_"+ShiftState.VENUES[index].track,false)
-		5:get_track("ambience")
-		6:board.begin_scene_warm(index)
-		7:board.finish_scene_warm(index)
+		PrepStage.WALL_ART,PrepStage.PATRON_A,PrepStage.PATRON_B:board.preload_art(index,prep_step)
+		PrepStage.MUSIC:get_track(ShiftState.VENUES[index].track)
+		PrepStage.SERVE_EFFECT:get_track("fx_"+ShiftState.VENUES[index].track,false)
+		PrepStage.AMBIENCE:get_track("ambience")
+		PrepStage.WARM_SCENE:board.begin_scene_warm(index)
+		PrepStage.FINISH_WARM:board.finish_scene_warm(index)
 	prep_step+=1
 	if is_instance_valid(prep_meter) and overlay_kind=="loading":prep_meter.value=prep_step
 
@@ -450,7 +473,7 @@ func tick_preparation(delta:float):
 		prepare_step(index,true)
 		# Always leave at least one process/render cycle between steps.
 		prep_delay=0.
-		if prep_step>=8:
+		if prep_step>=PrepStage.COMPLETE:
 			var mode:String=pending_start.mode
 			pending_start.clear()
 			start_modern(mode,index)
@@ -458,7 +481,7 @@ func tick_preparation(delta:float):
 	if modern.active and not modern.suspended:
 		var state:ModernLaneState=modern.game
 		if state.mode=="practice" or state.state not in ["playing","between"]:return
-		if state.clock<1.0:return
+		if state.clock<PREP_PLAY_START_SECONDS:return
 		var next:int=posmod(state.venue+1,ShiftState.VENUES.size())
 		if prep_index!=next:reset_preparation(next)
 		prep_delay-=delta
@@ -466,14 +489,14 @@ func tick_preparation(delta:float):
 		# While playing, only load one asset at a time. The room and
 		# warm draw run in the existing two-second level-clear break.
 		prepare_step(next,state.state=="between")
-		prep_delay=.16 if state.state=="playing" else .04
+		prep_delay=PREP_PLAY_INTERVAL_SECONDS if state.state=="playing" else PREP_INTERMISSION_INTERVAL_SECONDS
 	elif shift.state=="menu" and menu.visible and not overlay.visible:
-		if prep_index!=0 or (prep_step>=8 and not board.scene_prepared(0)):
-			reset_preparation(0);prep_delay=.16
+		if prep_index!=0 or (prep_step>=PrepStage.COMPLETE and not board.scene_prepared(0)):
+			reset_preparation(0);prep_delay=PREP_PLAY_INTERVAL_SECONDS
 		prep_delay-=delta
 		if prep_delay>0:return
 		prepare_step(0,true)
-		prep_delay=.12
+		prep_delay=PREP_MENU_INTERVAL_SECONDS
 
 func start_modern(mode:String,index:int=0):
 	clear_exit_confirmation()
@@ -508,7 +531,7 @@ func resume_modern():
 	if is_instance_valid(ambience_player):ambience_player.stream_paused=false
 func toggle_modern_fill():
 	modern_fill_required=not modern_fill_required
-	modern.game.configure_options(2,modern_fill_required);modern.refresh();save_settings();modern_pause_panel()
+	modern.game.configure_options(RetroRushState.DEFAULT_DIFFICULTY,modern_fill_required);modern.refresh();save_settings();modern_pause_panel()
 func show_modern_result(_win:bool):
 	var run:ModernLaneState=modern.game
 	saved_best=maxi(saved_best,run.score);save_settings();stop_ambience()
@@ -659,9 +682,9 @@ func safe_insets(sz:Vector2)->Vector4:
 	var simulate:bool="--safe-preview" in OS.get_cmdline_user_args() or preview_path!=""
 	var mobile:bool=OS.get_name()=="Android" or OS.get_name()=="iOS"
 	if not mobile and not simulate:return Vector4.ZERO
-	var scale:float=clampf(minf(sz.x,sz.y)/720.0,.8,2.0)
+	var scale:float=clampf(minf(sz.x,sz.y)/SAFE_AREA_REFERENCE_PX,SAFE_AREA_MIN_SCALE,SAFE_AREA_MAX_SCALE)
 	var portrait:bool=sz.y>sz.x
-	var inset=Vector4(0,(64.0 if portrait else 39.0)*scale,0,(26.0 if portrait else 14.0)*scale)
+	var inset=Vector4(0,(PORTRAIT_SAFE_TOP_PX if portrait else LANDSCAPE_SAFE_TOP_PX)*scale,0,(PORTRAIT_SAFE_BOTTOM_PX if portrait else LANDSCAPE_SAFE_BOTTOM_PX)*scale)
 	if mobile:
 		var display=Vector2(DisplayServer.screen_get_size())
 		var safe=DisplayServer.get_display_safe_area()
@@ -1142,7 +1165,7 @@ func show_menu():
 	if is_instance_valid(modern):
 		if modern.active and modern.game.score>saved_best:saved_best=modern.game.score;save_settings()
 		modern.end_run()
-		reset_preparation(-1);prep_delay=.25
+		reset_preparation(-1);prep_delay=PREP_MENU_RETRY_SECONDS
 	if is_instance_valid(retro_options):retro_options.hide()
 	if is_instance_valid(retro):
 		if retro.active and retro.game.score>retro_best:
@@ -1320,11 +1343,11 @@ func _process(delta:float):
 	expire_exit_confirmation(Time.get_ticks_msec())
 	tick_preparation(delta)
 	safe_refresh+=delta
-	if safe_refresh>=.6:
+	if safe_refresh>=SAFE_AREA_POLL_SECONDS:
 		safe_refresh=0
 		if safe_insets(size)!=last_safe or size!=previous_size:layout()
 	if shift.state=="playing":
-		shift.tick(minf(delta,.25))
+		shift.tick(minf(delta,RetroRushState.MAX_TICK_SECONDS))
 		process_events()
 		lounge.sync(shift,delta)
 		refresh()
@@ -1411,10 +1434,9 @@ func _load_save():
 	# Keep the existing filename, app package, and browser origin. On native
 	# desktop Godot derives the user data directory from the project name,
 	# so copy an older save only if the new location has no save yet.
-	const SAVE_PATH="user://bartender-mayhem.cfg"
 	var loaded:Error=cfg.load(SAVE_PATH)
 	if loaded==ERR_FILE_NOT_FOUND and OS.get_name() in ["Linux","Windows","macOS"]:
-		var old_path:String=OS.get_user_data_dir().get_base_dir().path_join("Last Call- Bartender Mayhem").path_join("bartender-mayhem.cfg")
+		var old_path:String=OS.get_user_data_dir().get_base_dir().path_join("Last Call- Bartender Mayhem").path_join(SAVE_FILENAME)
 		if FileAccess.file_exists(old_path):
 			loaded=cfg.load(old_path)
 			if loaded==OK:cfg.save(SAVE_PATH)
@@ -1423,9 +1445,9 @@ func _load_save():
 		retro_best=int(cfg.get_value("stats","retro_best",0))
 		read_og_settings(cfg)
 		modern_fill_required=bool(cfg.get_value("modern","require_fill",false))
-		effects_volume=float(cfg.get_value("audio","effects",.8))
-		music_volume=float(cfg.get_value("audio","music",.65))
-		ambience_volume=float(cfg.get_value("audio","ambience",.28))
+		effects_volume=float(cfg.get_value("audio","effects",DEFAULT_EFFECTS_VOLUME))
+		music_volume=float(cfg.get_value("audio","music",DEFAULT_MUSIC_VOLUME))
+		ambience_volume=float(cfg.get_value("audio","ambience",DEFAULT_AMBIENCE_VOLUME))
 		muted=bool(cfg.get_value("audio","muted",false))
 		high_detail=bool(cfg.get_value("display","high",true))
 func read_og_settings(cfg:ConfigFile):
@@ -1441,7 +1463,7 @@ func make_settings_config()->ConfigFile:
 	return cfg
 func save_settings():
 	if preview_mode or "--preparation-test" in OS.get_cmdline_user_args():return
-	make_settings_config().save("user://bartender-mayhem.cfg")
+	make_settings_config().save(SAVE_PATH)
 func setup_sound():
 	var limiter:=AudioEffectLimiter.new()
 	limiter.ceiling_db=-1.0
@@ -1547,9 +1569,9 @@ func run_preparation_test():
 	# Let the normal scheduler preload the next art/rig/audio while playing.
 	r.clock=1.1
 	deadline=Time.get_ticks_msec()+15000
-	while (prep_index!=1 or prep_step<6) and Time.get_ticks_msec()<deadline:
+	while (prep_index!=1 or prep_step<PrepStage.WARM_SCENE) and Time.get_ticks_msec()<deadline:
 		await get_tree().process_frame
-	assert(prep_index==1 and prep_step==6 and not is_instance_valid(b.staged_room))
+	assert(prep_index==1 and prep_step==PrepStage.WARM_SCENE and not is_instance_valid(b.staged_room))
 	assert(track_streams.has("irish") and music_key=="saloon","Preloading must not change audible music")
 	# Trigger the actual two-second clearance. The next room renders in an
 	# isolated viewport, then the live state adopts it without rebuilding.
@@ -1635,6 +1657,9 @@ func test_exit_confirmation():
 
 func run_smoke_test():
 	preview_mode=true
+	assert(RetroRushState.STAGES_PER_LOOP==RetroRushState.STAGES.size(),"Stage table count drift")
+	assert(retro.up_button.icon==modern.up_button.icon,"Direction graphics should reuse one texture")
+
 	test_exit_confirmation()
 	assert(ProjectSettings.get_setting("application/config/name")=="Last Call" and menu_title.text=="LAST CALL")
 	menu_info.pressed.emit()
@@ -1977,6 +2002,12 @@ func test_modern_lanes():
 	prior=actor.position
 	r.guests[0].phase="push";r.guests[0].x+=.025;b.sync_scene(.1)
 	assert(actor.transform.basis.z.normalized().dot((actor.position-prior).normalized())>.99,"Guest faces departure direction")
+	var reusable_glass:Node3D=b.room.held[g_id]
+	r.guests[0].phase="walk";b.sync_scene(0.)
+	assert(not reusable_glass.visible)
+	r.guests[0].phase="push";b.sync_scene(0.)
+	assert(b.room.held[g_id]==reusable_glass and reusable_glass.visible,"Reuse held glass across repeated service")
+
 	var existing:Dictionary=r.guests.pop_front()
 	r.departing.append({"id":g_id,"lane":1,"x":existing.x,"kind":existing.kind})
 	prior=actor.position;r.departing[0].x+=.025;b.sync_scene(.1)
@@ -2017,7 +2048,10 @@ func test_modern_lanes():
 	var tip_score:int=r.score
 	r.select_lane(1);r.player_pos=.25;r.tick(.05);b.sync_scene(.05)
 	assert(r.tips.is_empty() and r.score==tip_score+240 and r.relax_time>0. and not b.room.pool_tip[0].visible,"Cash collection: remaining "+str(r.tips.size())+" scored "+str(r.score-tip_score)+" cooldown "+str(r.relax_time)+" state "+r.state)
-	pause_modern();assert(modern.suspended);resume_modern();assert(not modern.suspended)
+	pause_modern();assert(modern.suspended)
+	assert(b.render_suspended and b.scene_view.render_target_update_mode==SubViewport.UPDATE_ONCE,"Pause must stop continuous 3D rendering")
+	resume_modern();assert(not modern.suspended)
+	assert(not b.render_suspended and b.scene_view.render_target_update_mode==SubViewport.UPDATE_ALWAYS,"Resume must restore rendering")
 	r.guests.clear();r.cups.clear();r.returns.clear();r.departing.clear();r.to_spawn=0
 	r.tick(.1)
 	assert(r.state=="between")
@@ -2220,7 +2254,7 @@ func test_retro():
 	# Actual hold and release, pushback, drinking, empty return.
 	retro_pointer(retro.pour_button,true,true)
 	for i in range(4):r.tick(.11)
-	assert(r.fill>=.999)
+	assert(r.fill>=RetroRushState.FILL_READY)
 	retro.refresh()
 	assert(retro.pour_fill.visible and retro.pour_fill.color==RetroArcade.AQUA)
 	retro_pointer(retro.pour_button,false,true);assert(r.cups.size()==1)

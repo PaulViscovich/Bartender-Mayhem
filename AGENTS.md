@@ -9,6 +9,12 @@ This repository is the single source of truth, whether work is performed by Chat
 - Use the game's existing original assets; do not copy commercial game art, exact level designs, branding, or copyrighted music. Keep venue-specific original tracks and effects.
 - Do not commit credentials, build output, or Godot import caches.
 
+## Code quality and performance
+- Name all gameplay tuning values with units or meanings (seconds, points, normalized rail positions, pixels, speed multipliers). Use the shared constants in `retro_state.gd`, modern overrides in `modern_lane_state.gd`, and named layout/asset lifecycle settings instead of independent literals. Keep authored level tables, mesh dimensions, color palettes, pixel-art data, mathematical identities and explicit test fixtures as data, not artificial one-use constants.
+- Avoid unnecessary per-frame text formatting, font fitting, style changes, scene allocation, texture generation and camera projection. Invalidate caches when their real input changes, and release rendering resources with their owning scene.
+- For behavior-preserving changes, run the deterministic trace/CPU benchmark in `godot/tests/performance_audit.gd`; require all baseline traces to match. Do not update expected hashes to hide a regression. Review the actual rendered viewport on OG and modern, both orientations. Report CPU-only measurements accurately; Android/Web FPS must be measured on actual devices.
+- See `PERFORMANCE.md` for benchmark methodology, audit findings and outstanding profiling work.
+
 ## Handoff procedure (every assistant session)
 1. Fetch the latest `main` and read `README.md` and `HANDOFF.md`. If continuing unfinished work, inspect the recorded branch and commit before changing anything.
 2. Create a descriptive feature branch from the latest main or continue an agreed existing feature branch. Do not force-push, delete branches, or overwrite another assistant's edits.

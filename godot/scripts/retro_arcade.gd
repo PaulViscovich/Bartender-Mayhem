@@ -26,7 +26,57 @@ var touch_actions:Dictionary={}
 var suppress_touch_mouse:bool=false
 var pour_fill:ColorRect
 var best_label:Label
-var suspended:bool=false
+var suspended:bool=false:
+	set(value):
+		if suspended==value:return
+		suspended=value
+		suspension_changed()
+var hud_signature:Array=[]
+static var direction_textures:Dictionary={}
+const ARROW_TEXTURE_SIZE:=64
+const ARROW_HALF_EXTENT:=24.0
+const ARROW_SIDE_SLOPE:=.55
+const FILL_METER_INSET:=5.0
+const FILL_METER_HEIGHT_RATIO:=.095
+const FILL_METER_MIN_HEIGHT:=3.0
+const FILL_METER_MAX_HEIGHT:=7.0
+const FONT_MIN_SIZE:=10
+const FONT_HORIZONTAL_INSET:=12.0
+# Shared adaptive control-deck design tokens in logical pixels / ratios.
+const UI_REFERENCE_PX:=640.0
+const UI_MIN_SCALE:=.55
+const UI_MAX_SCALE:=1.75
+const UI_MIN_PADDING_PX:=5.0
+const UI_PADDING_PX:=8.0
+const HEADER_MIN_PORTRAIT_PX:=64.0
+const HEADER_MIN_LANDSCAPE_PX:=48.0
+const HEADER_PORTRAIT_PX:=96.0
+const HEADER_LANDSCAPE_PX:=63.0
+const FOOTER_MIN_PORTRAIT_PX:=130.0
+const FOOTER_MIN_LANDSCAPE_PX:=92.0
+const FOOTER_PORTRAIT_PX:=184.0
+const FOOTER_LANDSCAPE_PX:=122.0
+const HEADER_MAX_HEIGHT_RATIO:=.22
+const FOOTER_MAX_PORTRAIT_RATIO:=.28
+const FOOTER_MAX_LANDSCAPE_RATIO:=.32
+const HUD_BUTTON_MIN_PX:=38.0
+const HUD_BUTTON_PX:=59.0
+const HUD_COLUMNS_LANDSCAPE:=5
+const CONTROL_MIN_GAP_PX:=5.0
+const CONTROL_GAP_PX:=7.0
+const THUMB_GAP_RATIO:=.035
+const MOVE_PORTRAIT_WIDTH_RATIO:=.60
+const MOVE_LANDSCAPE_WIDTH_RATIO:=.45
+const MOVE_LANDSCAPE_HEIGHT_RATIO:=3.65
+const SERVE_LANDSCAPE_WIDTH_RATIO:=.34
+const SERVE_LANDSCAPE_HEIGHT_RATIO:=3.2
+const DIRECTION_COLUMNS:=3
+const ICON_FILL_RATIO:=.70
+const ICON_MIN_PX:=16
+const THUMB_PANEL_MAX_INSET_PX:=3.0
+const SERVE_TEXT_HEIGHT_RATIO:=.38
+const SERVE_TEXT_SIZE_PX:=34.0
+const SERVE_TEXT_EXTRA_PX:=4.0
 var high_score:int=0
 var active:bool=false
 var muted:bool=false
@@ -61,19 +111,25 @@ func new_button(value:String,action:Callable,primary:bool=false,warm:bool=false)
 	return b
 # Real texture arrows, not font glyphs. Some Android WebViews substitute
 # missing Unicode symbols with hex-boxes; the icon uses only image pixels.
-func direction_button(direction:Vector2i,action:Callable,warm:bool=false)->Button:
-	var b:=new_button("",action,false,warm)
-	var image:=Image.create_empty(64,64,false,Image.FORMAT_RGBA8)
+static func direction_texture(direction:Vector2i)->ImageTexture:
+	if direction_textures.has(direction):return direction_textures[direction]
+	var image:=Image.create_empty(ARROW_TEXTURE_SIZE,ARROW_TEXTURE_SIZE,false,Image.FORMAT_RGBA8)
 	image.fill(Color(1.,1.,1.,0.))
-	for y in range(64):
-		for x in range(64):
-			var p:=Vector2(float(x)-31.5,float(y)-31.5)
+	var center:float=(ARROW_TEXTURE_SIZE-1)*.5
+	for y in range(ARROW_TEXTURE_SIZE):
+		for x in range(ARROW_TEXTURE_SIZE):
+			var p:=Vector2(float(x)-center,float(y)-center)
 			var forward:float=p.dot(Vector2(direction))
 			var sideways:float=absf(p.dot(Vector2(-direction.y,direction.x)))
-			var edge:float=minf(24.-forward, minf(forward+24.,(24.-forward)*.55-sideways))
+			var edge:float=minf(ARROW_HALF_EXTENT-forward, minf(forward+ARROW_HALF_EXTENT,(ARROW_HALF_EXTENT-forward)*ARROW_SIDE_SLOPE-sideways))
 			var a:float=clampf(edge+.5,0.,1.)
 			if a>0.:image.set_pixel(x,y,Color(1.,1.,1.,a))
-	b.icon=ImageTexture.create_from_image(image)
+	var texture:=ImageTexture.create_from_image(image)
+	direction_textures[direction]=texture
+	return texture
+func direction_button(direction:Vector2i,action:Callable,warm:bool=false)->Button:
+	var b:=new_button("",action,false,warm)
+	b.icon=direction_texture(direction)
 	b.expand_icon=true
 	b.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	b.vertical_icon_alignment=VERTICAL_ALIGNMENT_CENTER
@@ -116,26 +172,26 @@ func at(c:Control,r:Rect2):
 	c.position=r.position;c.size=r.size
 func fit(c:Control,n:float,width:float):
 	var face:Font=c.get_theme_font("font")
-	var sz:int=maxi(10,roundi(n))
-	while sz>10 and face.get_string_size(c.text,HORIZONTAL_ALIGNMENT_LEFT,-1,sz).x>width-12.:sz-=1
-	c.add_theme_font_size_override("font_size",sz)
+	var sz:int=maxi(FONT_MIN_SIZE,roundi(n))
+	while sz>FONT_MIN_SIZE and face.get_string_size(c.text,HORIZONTAL_ALIGNMENT_LEFT,-1,sz).x>width-FONT_HORIZONTAL_INSET:sz-=1
+	if c.get_theme_font_size("font_size")!=sz:c.add_theme_font_size_override("font_size",sz)
 func layout_in(area:Rect2,whole:Vector2):
 	size=whole
 	var w:float=area.size.x
 	var h:float=area.size.y
 	var portrait:bool=h>w
-	var u:float=clampf(minf(w,h)/640.,.55,1.75)
-	var pad:float=maxf(5.,8.*u)
+	var u:float=clampf(minf(w,h)/UI_REFERENCE_PX,UI_MIN_SCALE,UI_MAX_SCALE)
+	var pad:float=maxf(UI_MIN_PADDING_PX,UI_PADDING_PX*u)
 	# Same measured HUD / two-thumb deck in both arcade modes. Portrait
 	# has two legible stat rows and tall paired directional touch targets.
-	var hh:float=maxf(64. if portrait else 48.,(96. if portrait else 63.)*u)
-	var fh:float=maxf(130. if portrait else 92.,(184. if portrait else 122.)*u)
-	hh=minf(hh,h*.22);fh=minf(fh,h*(.28 if portrait else .32))
+	var hh:float=maxf(HEADER_MIN_PORTRAIT_PX if portrait else HEADER_MIN_LANDSCAPE_PX,(HEADER_PORTRAIT_PX if portrait else HEADER_LANDSCAPE_PX)*u)
+	var fh:float=maxf(FOOTER_MIN_PORTRAIT_PX if portrait else FOOTER_MIN_LANDSCAPE_PX,(FOOTER_PORTRAIT_PX if portrait else FOOTER_LANDSCAPE_PX)*u)
+	hh=minf(hh,h*HEADER_MAX_HEIGHT_RATIO);fh=minf(fh,h*(FOOTER_MAX_PORTRAIT_RATIO if portrait else FOOTER_MAX_LANDSCAPE_RATIO))
 	board.portrait_layout=portrait
 	at(header,Rect2(area.position,Vector2(w,hh)))
 	at(footer,Rect2(area.position+Vector2(0,h-fh),Vector2(w,fh)))
 	at(board,Rect2(area.position+Vector2(0,hh),Vector2(w,maxf(1.,h-hh-fh))))
-	var bw:float=maxf(38.,59.*u)
+	var bw:float=maxf(HUD_BUTTON_MIN_PX,HUD_BUTTON_PX*u)
 	var pause_x:float=w-pad-bw
 	var mute_x:float=pause_x-bw-pad
 	fit(pause_button,23*u,bw);at(pause_button,Rect2(pause_x,pad,bw,hh-2*pad))
@@ -148,49 +204,51 @@ func layout_in(area:Rect2,whole:Vector2):
 			var l:Label=item[0];fit(l,22.*u,half);at(l,Rect2(pad+item[1],item[2],half,row))
 		best_label.hide()
 	else:
-		var col:float=available/5.
-		for i in range(5):
+		var col:float=available/HUD_COLUMNS_LANDSCAPE
+		for i in range(HUD_COLUMNS_LANDSCAPE):
 			var l:Label=[title_label,score_label,wave_label,life_label,best_label][i]
 			l.show();fit(l,19.*u,col);at(l,Rect2(pad+i*col,0,col,hh))
 	# Two-thumb deck: all movement stays near the left edge, with one
 	# large action on the right. Up/down share a column; horizontal
 	# arrows flank it, making direction obvious without wordy labels.
-	var gap:float=maxf(5.,7.*u)
+	var gap:float=maxf(CONTROL_MIN_GAP_PX,CONTROL_GAP_PX*u)
 	var bh:float=fh-2*pad
 	var available_w:float=w-2*pad
-	var group_gap:float=maxf(gap*2.,available_w*.035)
-	var movement_w:float=available_w*.60 if portrait else minf(available_w*.45,bh*3.65)
-	var serve_w:float=available_w-movement_w-group_gap if portrait else minf(available_w*.34,bh*3.2)
+	var group_gap:float=maxf(gap*2.,available_w*THUMB_GAP_RATIO)
+	var movement_w:float=available_w*MOVE_PORTRAIT_WIDTH_RATIO if portrait else minf(available_w*MOVE_LANDSCAPE_WIDTH_RATIO,bh*MOVE_LANDSCAPE_HEIGHT_RATIO)
+	var serve_w:float=available_w-movement_w-group_gap if portrait else minf(available_w*SERVE_LANDSCAPE_WIDTH_RATIO,bh*SERVE_LANDSCAPE_HEIGHT_RATIO)
 	var serve_x:float=w-pad-serve_w
-	var arrow_w:float=(movement_w-2*gap)/3.
+	var arrow_w:float=(movement_w-(DIRECTION_COLUMNS-1)*gap)/DIRECTION_COLUMNS
 	var arrow_h:float=(bh-gap)*.5
 	var center_x:float=pad+arrow_w+gap
-	var inset:float=minf(3.,pad*.5)
+	var inset:float=minf(THUMB_PANEL_MAX_INSET_PX,pad*.5)
 	at(lane_group,Rect2(pad-inset,pad-inset,movement_w+2*inset,bh+2*inset))
 	at(serve_group,Rect2(serve_x-inset,pad-inset,serve_w+2*inset,bh+2*inset))
 	for b in [up_button,down_button,left_button,right_button]:
-		b.add_theme_constant_override("icon_max_width", maxi(16,roundi(minf(arrow_h*.70,arrow_w*.70))))
+		b.add_theme_constant_override("icon_max_width", maxi(ICON_MIN_PX,roundi(minf(arrow_h*ICON_FILL_RATIO,arrow_w*ICON_FILL_RATIO))))
 	at(left_button,Rect2(pad,pad,arrow_w,bh))
 	at(up_button,Rect2(center_x,pad,arrow_w,arrow_h))
 	at(down_button,Rect2(center_x,pad+arrow_h+gap,arrow_w,arrow_h))
 	at(right_button,Rect2(center_x+arrow_w+gap,pad,arrow_w,bh))
 	# Fit the long ready label once to avoid clipping while holding.
 	pour_button.text="RELEASE"
-	fit(pour_button,minf(34.*u+4.,bh*.38),serve_w)
+	fit(pour_button,minf(SERVE_TEXT_SIZE_PX*u+SERVE_TEXT_EXTRA_PX,bh*SERVE_TEXT_HEIGHT_RATIO),serve_w)
 	at(pour_button,Rect2(serve_x,pad,serve_w,bh))
 	refresh_serve_label()
 	update_pour_fill()
-	board.queue_redraw()
+	board.request_frame()
+func suspension_changed():
+	pass
 func start_run(best:int):
 	clear_touch_controls();game.reset();high_score=best;active=true;suspended=false;show();refresh()
 func end_run():
 	clear_touch_controls();active=false;suspended=false;game.cancel_controls();hide()
 func select(lane:int):
 	if suspended or not active:return
-	game.select_lane(lane);board.queue_redraw()
+	game.select_lane(lane);board.request_frame()
 func move(delta:int):
 	if suspended or not active:return
-	game.move_lane(delta);board.queue_redraw()
+	game.move_lane(delta);board.request_frame()
 func walk(direction:int):
 	if suspended or not active:return
 	game.set_walk(direction)
@@ -272,29 +330,50 @@ func consume_events():
 func update_pour_fill():
 	if not is_instance_valid(pour_fill):return
 	var active_fill:bool=game.fill_required and game.pouring
+	if not active_fill and not pour_fill.visible:return
 	pour_fill.visible=active_fill
+	var ready:bool=game.fill>=RetroRushState.FILL_READY
 	if active_fill:
-		var ready:bool=game.fill>=.999
 		# Keep progress below the button text, not over it.
-		var inset:float=5.
-		var meter_h:float=clampf(pour_button.size.y*.095,3.,7.)
-		pour_fill.position=Vector2(inset,pour_button.size.y-meter_h-inset)
-		pour_fill.size=Vector2(maxf(0.,pour_button.size.x-2*inset)*clampf(game.fill,0.,1.),meter_h)
-		pour_fill.color=AQUA if ready else GOLD
+		var meter_h:float=clampf(pour_button.size.y*FILL_METER_HEIGHT_RATIO,FILL_METER_MIN_HEIGHT,FILL_METER_MAX_HEIGHT)
+		pour_fill.position=Vector2(FILL_METER_INSET,pour_button.size.y-meter_h-FILL_METER_INSET)
+		pour_fill.size=Vector2(maxf(0.,pour_button.size.x-2*FILL_METER_INSET)*clampf(game.fill,0.,1.),meter_h)
+		var fill_color:Color=AQUA if ready else GOLD
+		if pour_fill.color!=fill_color:pour_fill.color=fill_color
 	var sb:StyleBoxFlat=pour_button.get_theme_stylebox("normal")
-	if sb:
-		sb.border_color=AQUA if (not active_fill or game.fill>=.999) else GOLD
+	var edge:Color=AQUA if not active_fill or ready else GOLD
+	if sb and sb.border_color!=edge:sb.border_color=edge
+
 func refresh_serve_label():
-	pour_button.text="RELEASE" if game.fill_required and game.pouring and game.fill>=.999 else ("FILLING" if game.fill_required and game.pouring else "SERVE")
-func refresh():
-	score_label.text="SCORE  %06d"%game.score
-	life_label.text="LIVES  "+str(game.lives())
-	pour_button.action_mode=BaseButton.ACTION_MODE_BUTTON_RELEASE if game.fill_required else BaseButton.ACTION_MODE_BUTTON_PRESS
+	var text:String="RELEASE" if game.fill_required and game.pouring and game.fill>=RetroRushState.FILL_READY else ("FILLING" if game.fill_required and game.pouring else "SERVE")
+	if pour_button.text!=text:pour_button.text=text
+
+# The shared HUD is event/dirty driven; the derived modern controller
+# supplies its own labels directly rather than overwriting retro strings.
+func hud_context()->String:return ""
+func hud_title()->String:return "OG ARCADE"
+func hud_wave()->String:return "BONUS" if game.state in ["bonus","bonus_clear"] else "STAGE  "+str(game.wave)
+func hud_lives()->String:return "LIVES  "+str(game.lives())
+func hud_best()->String:return "BEST  %06d"%maxi(high_score,game.score)
+func fit_title():
+	pass
+
+func refresh(update_board:bool=true):
+	var signature:Array=[game.score,game.lives(),game.wave,game.state,game.room_index(),game.streak,high_score,hud_context(),game.fill_required]
+	if signature!=hud_signature:
+		hud_signature=signature
+		var title:String=hud_title()
+		if title_label.text!=title:
+			title_label.text=title;fit_title()
+		score_label.text="SCORE  %06d"%game.score
+		life_label.text=hud_lives()
+		wave_label.text=hud_wave()
+		best_label.text=hud_best()
+		pour_button.action_mode=BaseButton.ACTION_MODE_BUTTON_RELEASE if game.fill_required else BaseButton.ACTION_MODE_BUTTON_PRESS
 	refresh_serve_label()
-	wave_label.text="BONUS" if game.state in ["bonus","bonus_clear"] else "STAGE  "+str(game.wave)
-	best_label.text="BEST  %06d"%maxi(high_score,game.score)
 	update_pour_fill()
-	board.queue_redraw()
+	if update_board:board.request_frame()
+
 func _process(delta:float):
 	if not active or suspended or simulate:return
 	game.tick(delta);consume_events();refresh()

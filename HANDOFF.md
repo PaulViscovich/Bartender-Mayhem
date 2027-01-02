@@ -1,5 +1,8 @@
 # Development handoff
 
+## 2027-01-01 — v0.6.6 performance and code-quality audit
+Audited the v0.6.5 integration branch. Dirty-driven shared HUD and cached modern lane-marker geometry, reduced duplicate refresh calls and actor/material updates, reused per-patron held glasses and arrow textures, retained static OG scenery and batched glyph atlas, stopped continuous 3D viewport rendering under paused/results overlays. Named simulation tuning, stage fields, shared control-deck geometry, safe-area/audio/save and preparation-pipeline parameters. Game rules/art/audio/branding unchanged. Added deterministic trace checks and CPU benchmark to CI; see PERFORMANCE.md. Changes in main, retro/modern state, board, arcade, room, legacy shift, tests/performance_audit, Actions/presets/project, README, AGENTS and handoff. Device GPU FPS, thermal and memory profiling remain pending.
+
 ## 2027-01-01 — v0.6.5 correct studio branding lockup
 Both Info and Help use the existing official studio mark left of a stacked PAVSoftworks wordmark and Remember motto; Info adds the website and release version on the next line, matching the established Kami Kazi Drive 2 layout. The game title remains separate. Changed main.gd, project version, export presets, Actions, README and handoff. Original logo asset, gameplay, controls, help content and app identity unchanged. Local Godot import and full smoke suite pass; reference-card geometry verified at 360×640, 640×360, 720×1280 and 1280×720 (all three Help tabs and Info), with the logo to the left and the motto under the wordmark; deferred sizing keeps footer and scroll area inside the card. CI renders and physical phone installation remain to be checked.
 

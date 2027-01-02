@@ -1,4 +1,6 @@
-# Last Call · v0.6.5
+# Last Call · v0.6.6
+
+Performance/code-quality revision: the engine updates text and lane markers only when their inputs change, caches OG scenery and pixel glyphs, reuses glass/arrow resources, pauses continuous 3D rendering under overlays, and names gameplay/level/preparation/layout tuning parameters. See [PERFORMANCE.md](PERFORMANCE.md) for measured CPU results and verification limits.
 
 The shared Help card has scrollable Controls, Last Call and OG Arcade tabs, with actual rules, scoring, venues, touch/keyboard controls and serving options. Help and Info are linked from menus, settings, venue selection, OG setup, pause and result screens. The live gameplay HUD stays unchanged: pause to open them. Info and Help use the original PAVSoftworks logo from Kami Kazi Drive 2, the original stacked company wordmark (icon left, PAVSoftworks above the Remember motto on the right) and website.
 
