@@ -29,6 +29,9 @@ var accents:Array[StandardMaterial3D]=[]
 var bartender:Node3D
 var bartender_rig:PatronRig
 var bar_width:float=RAIL_BASE
+var lane_spacing:float=LANE_GAP
+var portrait_layout:bool=false
+const PHONE_SPAN:float=14.0
 var pool_full:Array[Node3D]=[]
 var pool_empty:Array[Node3D]=[]
 var pool_tip:Array[Node3D]=[]
@@ -47,7 +50,7 @@ var roof_decor:Node3D
 var backbar:ModernVenueDressing
 var side_lounges:Array[ModernVenueDressing]=[]
 
-func lane_z(lane:int)->float:return (float(lane)-1.5)*LANE_GAP
+func lane_z(lane:int)->float:return (float(lane)-1.5)*lane_spacing
 func rail_x(x:float)->float:return bar_width*(.5-x)
 func rail_point(lane:int,x:float)->Vector3:return Vector3(rail_x(x),BAR_HEIGHT+.035,lane_z(lane))
 func guest_point(lane:int,x:float)->Vector3:return Vector3(rail_x(x),0.,lane_z(lane)-GUEST_OFFSET)
@@ -64,7 +67,7 @@ func move_bartender(prior:Vector3,target:Vector3,dt:float)->Vector3:
 		var aisle:float=service_aisle_x()
 		if absf(prior.x-aisle)>.012:
 			return Vector3(move_toward(prior.x,aisle,speed*dt),0.,prior.z)
-		return Vector3(aisle,0.,move_toward(prior.z,target.z,speed*dt))
+		return Vector3(aisle,0.,move_toward(prior.z,target.z,speed*dt*maxf(1.,lane_spacing/LANE_GAP)))
 	return Vector3(lerpf(prior.x,target.x,1.-exp(-dt*24.)),0.,target.z)
 func counter_color(index:int)->Color:
 	return [Color("#8a522e"),Color("#4e3020"),Color("#c33749"),Color("#c5a05f"),Color("#353b40"),Color("#252a43"),Color("#536f86"),Color("#9b643a")][index]
@@ -185,42 +188,66 @@ func frame_camera(s:Vector2):
 	if s.x<2. or s.y<2. or not is_instance_valid(camera):return
 	frame_size=s
 	var aspect:float=s.x/s.y
-	# Preserve the four equal, parallel islands across tall and wide
-	# displays. The orthographic angle keeps the far lanes readable.
-	var pitch:float=deg_to_rad(43. if aspect<1. else 38.)
-	camera_yaw=deg_to_rad(-7. if aspect<1. else -clampf(22./aspect,5.5,11.))
-	var previous_camera_size:float=12.9 if aspect<1. else 13.6+maxf(0.,aspect-2.)*.50
-	camera.size=previous_camera_size*(.93 if aspect<1. else .82)
-	var target:=Vector3(.12,.91,-.50 if aspect<1. else -.10)
+	# Landscape framing stays exactly as before. On portrait preserve
+	# a consistent world-space rail length and fill the horizontal
+	# screen; expand the gaps between rows rather than crushing the
+	# counters as the phone gets taller.
+	var pitch:float=deg_to_rad(38.)
+	var target:=Vector3(.12,.91,-.10)
+	if portrait_layout:
+		camera.size=PHONE_SPAN/aspect
+		bar_width=PHONE_SPAN*RetroBoard.PHONE_RAIL_FRACTION
+		var step:float=RetroBoard.PHONE_LANE_STEP
+		# Limit sideways projection drift so entrances and tap-side
+		# bodies always stay inside the screen, even at 21:9 aspect.
+		lane_spacing=step*camera.size/sin(pitch)
+		camera_yaw=-minf(deg_to_rad(5.5),atan2(.38,1.5*lane_spacing))
+		lane_spacing/=cos(camera_yaw)
+		var center:float=RetroBoard.PHONE_FIRST_CENTER+1.5*step
+		target=Vector3(.10,BAR_HEIGHT+.035+(center-.5)*camera.size/cos(pitch),0.)
+	else:
+		lane_spacing=LANE_GAP
+		camera_yaw=deg_to_rad(-clampf(22./aspect,5.5,11.))
+		var previous_camera_size:float=13.6+maxf(0.,aspect-2.)*.50
+		camera.size=previous_camera_size*.82
+		var available_width:float=previous_camera_size*aspect*.87-2.35-absf(sin(camera_yaw))*9.
+		bar_width=clampf(available_width*RAIL_LENGTH_SCALE,MIN_RAIL_LENGTH,MAX_RAIL_LENGTH)
 	camera.position=target+Vector3(sin(camera_yaw)*cos(pitch),sin(pitch),cos(camera_yaw)*cos(pitch))*36.
 	camera.look_at(target)
 	var span:float=camera.size*aspect
-	# Leave space for the entrance and bartender even at narrow widths.
-	var available_width:float=previous_camera_size*aspect*.87-(1.60 if aspect<1. else 2.35)-absf(sin(camera_yaw))*9.
-	# Cap physical countertop length rather than stretching it indefinitely
-	# to the viewport. Keep adequate room for tap, guest and glass on portrait.
-	bar_width=clampf(available_width*RAIL_LENGTH_SCALE,MIN_RAIL_LENGTH,MAX_RAIL_LENGTH)
+	var rear_shift:float=-1.5*(lane_spacing-LANE_GAP)
 	var xs:float=bar_width/RAIL_BASE
 	for lane in range(rails.size()):
 		rails[lane].scale.x=xs
-		taps[lane].position.x=bar_width*.5-.25
-		entries[lane].position.x=-bar_width*.5-.16
-	if is_instance_valid(floor_group):floor_group.scale.x=maxf(1.0,span/13.7)
-	if is_instance_valid(side_wall):side_wall.scale.x=maxf(1.,span/15.)
+		rails[lane].position.z=lane_z(lane)
+		taps[lane].position=Vector3(bar_width*.5-.25,0.,lane_z(lane))
+		entries[lane].position=Vector3(-bar_width*.5-.16,0.,lane_z(lane))
+	# Carry the whole rear wall and physical shelf detail back with
+	# the far rail. Extend the original flooring, not a flat blank gap.
+	if is_instance_valid(floor_group):
+		floor_group.scale.x=maxf(1.0,span/13.7)
+		floor_group.scale.z=maxf(1.,(19.2-2.*rear_shift)/19.2)
+	if is_instance_valid(side_wall):
+		side_wall.scale.x=maxf(1.,span/15.)
+		side_wall.scale.z=maxf(1.,(14.1-2.*rear_shift)/14.1)
+	if is_instance_valid(backbar):backbar.position.z=rear_shift
 	# Only show the lounge columns if the physical furniture can fit
 	# outside the far-end customer exit and the right-hand service aisle.
 	for i in range(side_lounges.size()):
 		var wing:ModernVenueDressing=side_lounges[i]
 		var center:float=service_aisle_x()+DECOR_GAP+wing.WING_HALF_WIDTH
 		wing.position.x=center*(-1. if i==0 else 1.)
-		wing.visible=span*.5>center+wing.WING_HALF_WIDTH+.70
+		wing.visible=not portrait_layout and span*.5>center+wing.WING_HALF_WIDTH+.70
 	if is_instance_valid(venue_wall):
+		venue_wall.position.z=-7.15+rear_shift
 		venue_wall.mesh.size=Vector2(maxf(10.,span*1.12),3.22)
 		var wide:float=maxf(1.,span/15.)
 		venue_wall.material_override.set_shader_parameter("cover_scale",Vector2(wide,1.))
 		venue_wall.material_override.set_shader_parameter("cover_offset",Vector2((1.-wide)*.5,0.))
-	if is_instance_valid(venue_decor):venue_decor.scale.x=maxf(.7,span/13.4)
-	if is_instance_valid(roof_decor):roof_decor.scale.x=maxf(.7,span/13.4)
+	if is_instance_valid(venue_decor):
+		venue_decor.scale.x=maxf(.7,span/13.4);venue_decor.position.z=rear_shift
+	if is_instance_valid(roof_decor):
+		roof_decor.scale.x=maxf(.7,span/13.4);roof_decor.position.z=rear_shift
 
 # Draw real production shaders, both patron variants, and the three
 # actionable props in a disposable preparation state. Never advance the run.

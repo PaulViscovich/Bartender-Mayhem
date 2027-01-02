@@ -1517,7 +1517,7 @@ func run_smoke_test():
 	for bus in ["Music","Effects","Ambience"]:
 		assert(AudioServer.is_bus_mute(AudioServer.get_bus_index(bus))==muted)
 	toggle_mute()
-	for sz in [Vector2(360,640),Vector2(720,1280),Vector2(640,360),Vector2(1536,709)]:
+	for sz in [Vector2(360,640),Vector2(390,844),Vector2(412,915),Vector2(720,1280),Vector2(720,1600),Vector2(640,360),Vector2(1536,709)]:
 		var area:=Rect2(10,30,sz.x-20,sz.y-55)
 		layout_picker(area,sz.y>sz.x,clampf(minf(sz.x,sz.y)/720.,.75,2.1))
 		for card in venue_cards:assert(area.encloses(card.get_rect()),"Venue card outside safe area: "+str(sz))
@@ -1586,7 +1586,7 @@ func test_modern_lanes():
 	assert(modern.active and not venue_picker.visible and r.venue==0 and r.wave==1)
 	var b:ModernLaneBoard=modern.board
 	assert(r.guests.size()==2 and b.room.rails.size()==4 and is_instance_valid(b.room.bartender_rig))
-	for sz in [Vector2(360,640),Vector2(720,1280),Vector2(640,360),Vector2(1280,720),Vector2(1536,709),Vector2(1920,720)]:
+	for sz in [Vector2(360,640),Vector2(390,844),Vector2(412,915),Vector2(720,1280),Vector2(720,1600),Vector2(640,360),Vector2(1280,720),Vector2(1536,709),Vector2(1920,720)]:
 		var area:=Rect2(8,30,sz.x-16,sz.y-50)
 		modern.layout_in(area,sz)
 		assert(area.encloses(modern.board.get_rect()) and area.encloses(modern.footer.get_rect()))
@@ -1599,17 +1599,23 @@ func test_modern_lanes():
 			var aspect:float=b.size.x/b.size.y
 			var old_size:float=12.9 if aspect<1. else 13.6+maxf(0.,aspect-2.)*.50
 			var prior_width:float=maxf(4.35,old_size*aspect*.87-(1.60 if aspect<1. else 2.35)-absf(sin(room.camera_yaw))*9.)
-			assert(room.camera.size<old_size and room.ACTOR_SCALE>1.,"Larger graphics and closer framing")
+			if b.portrait_layout:
+				var fraction:float=absf(b.screen_point(lane,0.).x-b.screen_point(lane,1.).x)/b.size.x
+				assert(fraction>.72 and fraction<.77,"Portrait full width rail "+str(sz)+" "+str(fraction))
+				assert(absf(pt.y/b.size.y-(RetroBoard.PHONE_FIRST_CENTER+lane*RetroBoard.PHONE_LANE_STEP))<.025,"Portrait consistent lane rows "+str(sz)+" "+str(pt/b.size))
+				assert(is_equal_approx(room.camera.size*aspect,room.PHONE_SPAN))
+			else:
+				assert(room.camera.size<old_size and room.ACTOR_SCALE>1.,"Larger graphics and closer framing")
+				assert(room.bar_width<prior_width,"Counter shorter than v0.5.3")
 			assert(is_instance_valid(room.backbar) and room.backbar.prop_count>200,"Modeled shelves and bottles")
 			for wing in room.side_lounges:
 				assert(wing.prop_count>10)
 				if wing.visible:assert(absf(wing.position.x)-wing.WING_HALF_WIDTH>=room.service_aisle_x()+room.DECOR_GAP-.001,"Furniture outside serving aisles")
-			assert(room.bar_width<prior_width,"Counter shorter than v0.5.3")
 			var guest:Vector3=room.guest_point(lane,.5)
 			var server:Vector3=room.bartender_point(lane,.5)
 			assert(is_equal_approx(room.rails[lane].scale.z*room.BUILD_DEPTH,room.COUNTER_DEPTH),"Slender counter depth")
 			assert(guest.z<center.z-room.COUNTER_DEPTH*.5-.30 and server.z>center.z+room.COUNTER_DEPTH*.5+.30,"Patron and bartender on opposite sides")
-			assert(room.LANE_GAP-room.GUEST_OFFSET-room.BARTENDER_OFFSET>1.,"Shared aisle clearance")
+			assert(room.lane_spacing-room.GUEST_OFFSET-room.BARTENDER_OFFSET>1.,"Shared aisle clearance")
 			var clip:=Rect2(Vector2.ZERO,b.size).grow(3.)
 			for x in [0.,1.]:
 				assert(clip.has_point(b.screen_point(lane,x)),"Modern rail clipped: "+str(sz)+" lane "+str(lane)+" x "+str(x)+" p "+str(b.screen_point(lane,x))+" board "+str(b.size))
@@ -1630,6 +1636,20 @@ func test_modern_lanes():
 	var g_id:int=r.guests[0].id
 	assert(b.room.actors.has(g_id))
 	var actor:Node3D=b.room.actors[g_id]
+	# Rotation during a paused shift must update the visible world and
+	# keep the exact normalized gameplay state.
+	pause_modern()
+	var snapshot_score:int=r.score
+	var snapshot_pos:float=r.guests[0].x
+	var phone:=Vector2(390,844)
+	modern.layout_in(Rect2(8,30,phone.x-16,phone.y-50),phone)
+	assert(b.room.portrait_layout and actor.position.distance_to(b.room.guest_point(1,snapshot_pos))<.01,"Paused portrait actor follows resized rail")
+	assert(b.room.bartender.position.distance_to(b.room.bartender_point(r.selected,r.player_pos))<.01,"Paused portrait bartender follows resized rail")
+	assert(r.selected==1 and r.score==snapshot_score and r.guests[0].x==snapshot_pos and modern.suspended)
+	var wide:=Vector2(1280,720)
+	modern.layout_in(Rect2(8,30,wide.x-16,wide.y-50),wide)
+	assert(not b.room.portrait_layout and actor.position.distance_to(b.room.guest_point(1,snapshot_pos))<.01,"Landscape rotation restores world")
+	resume_modern();layout()
 	assert(actor.position.z<b.room.lane_z(1)-b.room.COUNTER_DEPTH*.5)
 	var prior:Vector3=actor.position
 	r.guests[0].x-=.025;b.sync_scene(.1)
@@ -1723,7 +1743,7 @@ func test_retro():
 	menu_actions[3].pressed.emit()
 	assert(retro_options.visible and not retro.active,"OG setup opens before play")
 	# Both dimensions are exercised, including safe-area constraints and actual controls.
-	for sz in [Vector2(360,640),Vector2(720,1280),Vector2(640,360),Vector2(1280,720),Vector2(1536,709)]:
+	for sz in [Vector2(360,640),Vector2(390,844),Vector2(412,915),Vector2(720,1280),Vector2(720,1600),Vector2(640,360),Vector2(1280,720),Vector2(1536,709)]:
 		var area:=Rect2(8,30,sz.x-16,sz.y-50)
 		retro_options.layout_in(area,sz)
 		assert(area.encloses(retro_options.card.get_rect()))
@@ -1780,7 +1800,7 @@ func test_retro():
 	assert(retro.active and retro.visible and shift.state=="retro")
 	assert(music_key=="retro" and music_player.stream!=null and music_player.stream.loop)
 	var r:RetroRushState=retro.game
-	var layouts:Array[Vector2]=[Vector2(360,640),Vector2(720,1280),Vector2(640,360),Vector2(1280,720),Vector2(1536,709)]
+	var layouts:Array[Vector2]=[Vector2(360,640),Vector2(390,844),Vector2(412,915),Vector2(720,1280),Vector2(720,1600),Vector2(640,360),Vector2(1280,720),Vector2(1536,709)]
 	for sz in layouts:
 		var area=Rect2(8,30,sz.x-16,sz.y-50)
 		retro.layout_in(area,sz)
@@ -1795,6 +1815,11 @@ func test_retro():
 			assert(left.x-sprite_pad>=0. and right.x+sprite_pad<=board.logical.x,"OG projected actors clipped: "+str(sz))
 			assert(board.lane_end[lane]<board.logical.x,"OG rail clipped: "+str(sz))
 			assert(left.x<right.x and left.y>right.y,"OG right-hand tap and angled rail")
+			if board.portrait_layout:
+				var fraction:float=(board.lane_end[lane]-board.lane_start[lane])/board.logical.x
+				assert(fraction>=.70 and fraction<=.88,"OG full width portrait rail "+str(sz)+" "+str(fraction))
+				assert(absf(board.rail_y(lane,.5)/board.logical.y-(RetroBoard.PHONE_FIRST_CENTER+lane*RetroBoard.PHONE_LANE_STEP))<.065,"OG consistent rows "+str(sz)+" "+str(board.rail_y(lane,.5)/board.logical.y))
+				assert(retro.up_button.size.y>=42. and retro.pour_button.size.x>=88.,"Large portrait touch targets")
 			assert(board.rail_point(lane,.5).is_equal_approx(board.rail_point(lane,0.).lerp(board.rail_point(lane,1.),.5)))
 			var board_clip:=Rect2(Vector2.ZERO,board.logical-Vector2(0.,15.))
 			for x in [0.,.5,1.]:

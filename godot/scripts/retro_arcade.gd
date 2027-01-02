@@ -103,9 +103,12 @@ func layout_in(area:Rect2,whole:Vector2):
 	var portrait:bool=h>w
 	var u:float=clampf(minf(w,h)/640.,.55,1.75)
 	var pad:float=maxf(5.,8.*u)
-	var hh:float=maxf(48.,(86. if portrait else 63.)*u)
-	var fh:float=maxf(120. if portrait else 92.,(158. if portrait else 122.)*u)
-	hh=minf(hh,h*.22);fh=minf(fh,h*(.25 if portrait else .32))
+	# Same measured HUD / two-thumb deck in both arcade modes. Portrait
+	# has two legible stat rows and tall paired directional touch targets.
+	var hh:float=maxf(64. if portrait else 48.,(96. if portrait else 63.)*u)
+	var fh:float=maxf(130. if portrait else 92.,(184. if portrait else 122.)*u)
+	hh=minf(hh,h*.22);fh=minf(fh,h*(.28 if portrait else .32))
+	board.portrait_layout=portrait
 	at(header,Rect2(area.position,Vector2(w,hh)))
 	at(footer,Rect2(area.position+Vector2(0,h-fh),Vector2(w,fh)))
 	at(board,Rect2(area.position+Vector2(0,hh),Vector2(w,maxf(1.,h-hh-fh))))
@@ -113,13 +116,13 @@ func layout_in(area:Rect2,whole:Vector2):
 	var pause_x:float=w-pad-bw
 	var mute_x:float=pause_x-bw-pad
 	fit(pause_button,23*u,bw);at(pause_button,Rect2(pause_x,pad,bw,hh-2*pad))
-	fit(mute_button,15*u,bw);at(mute_button,Rect2(mute_x,pad,bw,hh-2*pad))
+	fit(mute_button,(20. if portrait else 15.)*u,bw);at(mute_button,Rect2(mute_x,pad,bw,hh-2*pad))
 	var available:float=mute_x-2*pad
 	if portrait:
 		var half:float=available*.5
 		var row:float=hh*.5
 		for item in [[title_label,0.,0.],[score_label,half,0.],[wave_label,0.,row],[life_label,half,row]]:
-			var l:Label=item[0];fit(l,15.*u,half);at(l,Rect2(pad+item[1],item[2],half,row))
+			var l:Label=item[0];fit(l,22.*u,half);at(l,Rect2(pad+item[1],item[2],half,row))
 		best_label.hide()
 	else:
 		var col:float=available/5.
@@ -133,7 +136,7 @@ func layout_in(area:Rect2,whole:Vector2):
 	var bh:float=fh-2*pad
 	var available_w:float=w-2*pad
 	var group_gap:float=maxf(gap*2.,available_w*.035)
-	var movement_w:float=available_w*.57 if portrait else minf(available_w*.45,bh*3.65)
+	var movement_w:float=available_w*.60 if portrait else minf(available_w*.45,bh*3.65)
 	var serve_w:float=available_w-movement_w-group_gap if portrait else minf(available_w*.34,bh*3.2)
 	var serve_x:float=w-pad-serve_w
 	var arrow_w:float=(movement_w-2*gap)/3.

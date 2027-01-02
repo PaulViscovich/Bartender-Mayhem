@@ -3,6 +3,13 @@ extends Control
 ## Original pixel artwork drawn as colored tiles, plus scalable cabinet scenery.
 signal lane_tapped(lane:int)
 var game:RetroRushState
+# Shared phone composition: the center of each playable rail is in
+# the same normalized screen row in both arcade and 3D. Portrait
+# allocates horizontal width to the serving lanes, not side scenery.
+const PHONE_FIRST_CENTER:float=.225
+const PHONE_LANE_STEP:float=.205
+const PHONE_RAIL_FRACTION:float=.75
+var portrait_layout:bool=false
 var px:float=1.
 var logical:=Vector2(480,220)
 var lane_top:float=34.
@@ -74,22 +81,47 @@ func prepare_geometry():
 	logical=size/px
 	lane_top=32.
 	lane_height=maxf(30.,(logical.y-lane_top-19.)/RetroRushState.LANES)
+	if portrait_layout:
+		lane_height=logical.y*PHONE_LANE_STEP
+		# Keep the marquee clearance even on the shortest handsets.
+		lane_top=maxf(32.,logical.y*PHONE_FIRST_CENTER-lane_height*.64)
+		lane_height=minf(lane_height,(logical.y-lane_top-19.)/RetroRushState.LANES)
 	# Four banks recede toward the top of the room, with individual
 	# oblique counter tops. Keep the normalized simulation unchanged:
 	# x=0 is the right-hand tap, x=1 the left-hand entrance.
 	var margin:float=maxf(22.,8.*sprite_unit()+8.)
 	for lane in range(RetroRushState.LANES):
 		var depth:float=float(RetroRushState.LANES-1-lane)
-		lane_start[lane]=margin+depth*logical.x*.041
-		lane_end[lane]=logical.x-margin-depth*logical.x*.057
-		rail_rise[lane]=minf(lane_height*.20,logical.x*(.025+.008*lane))
+		if portrait_layout:
+			# Subtle perspective, rather than dramatically shrinking the
+			# top lane. Leave enough space around tap and entrance sprites.
+			lane_start[lane]=margin+depth*logical.x*.010
+			lane_end[lane]=logical.x-margin-depth*logical.x*.013
+			rail_rise[lane]=minf(lane_height*.14,logical.x*(.020+.003*lane))
+		else:
+			lane_start[lane]=margin+depth*logical.x*.041
+			lane_end[lane]=logical.x-margin-depth*logical.x*.057
+			rail_rise[lane]=minf(lane_height*.20,logical.x*(.025+.008*lane))
 func _gui_input(event:InputEvent):
 	var hit:bool=(event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT) or (event is InputEventScreenTouch and event.pressed)
 	if hit:
 		prepare_geometry()
 		var lane:int=floori((event.position.y/px-lane_top)/lane_height)
+		if portrait_layout and event.position.y/px>=29. and event.position.y/px<logical.y-15.:
+			lane=closest_lane(event.position)
 		if lane>=0 and lane<RetroRushState.LANES:
 			lane_tapped.emit(lane);accept_event()
+func closest_lane(pos:Vector2)->int:
+	var closest:int=0
+	var best:float=INF
+	for lane in range(RetroRushState.LANES):
+		var a:Vector2=rail_point(lane,0.)*px
+		var b:Vector2=rail_point(lane,1.)*px
+		var d:Vector2=b-a
+		var along:float=clampf((pos-a).dot(d)/maxf(1.,d.length_squared()),0.,1.)
+		var distance:float=(pos-a-d*along).length_squared()
+		if distance<best:best=distance;closest=lane
+	return closest
 func rect(x:float,y:float,w:float,h:float,c:Color):
 	draw_rect(Rect2(roundf(x),roundf(y),maxf(1.,roundf(x+w)-roundf(x)),maxf(1.,roundf(y+h)-roundf(y))),c)
 func txt(value:String,x:float,y:float,s:int,c:Color):
@@ -113,11 +145,13 @@ func rail_y(lane:int,position:float=.5)->float:
 func rail_point(lane:int,position:float)->Vector2:
 	return Vector2(x_at(lane,position),rail_y(lane,position))
 func sprite_unit()->float:
-	return clampf(lane_height/24.,1.0,3.40 if logical.y>logical.x else 2.25)
+	return clampf(lane_height/24.,1.0,2.65 if portrait_layout else 2.25)
 func counter_depth(lane:int)->float:
-	return maxf(5.,lane_height*(.14+.008*lane))
+	var d:float=maxf(5.,lane_height*(.14+.008*lane))
+	return minf(d,12.+.6*lane) if portrait_layout else d
 func counter_face(lane:int)->float:
-	return maxf(5.,lane_height*(.17+.008*lane))
+	var d:float=maxf(5.,lane_height*(.17+.008*lane))
+	return minf(d,14.+.6*lane) if portrait_layout else d
 func actor_unit(lane:int)->float:
 	return sprite_unit()*(.88+.06*lane)
 func guest_bounds(lane:int,position:float)->Rect2:

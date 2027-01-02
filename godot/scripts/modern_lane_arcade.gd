@@ -34,7 +34,7 @@ func refresh():
 	super.refresh()
 	var state:ModernLaneState=game
 	title_label.text=ShiftState.VENUES[state.venue].name
-	fit(title_label,maxf(12.,title_label.size.y*.37),title_label.size.x)
+	fit(title_label,maxf(12.,title_label.size.y*(.52 if board.portrait_layout else .37)),title_label.size.x)
 	wave_label.text=("WAVE " if state.mode=="practice" else "LEVEL ")+str(state.wave)
 	life_label.text="PRACTICE ∞" if state.mode=="practice" else "LIVES "+str(state.lives())
 	best_label.text="STREAK ×"+str(maxi(1,state.streak))

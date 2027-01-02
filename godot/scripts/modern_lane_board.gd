@@ -51,7 +51,17 @@ func prepare_geometry():
 	frame_scene()
 func frame_scene():
 	if not is_instance_valid(room) or size.x<2. or size.y<2.:return
+	var changed:bool=room.frame_size!=size or room.portrait_layout!=portrait_layout
+	room.portrait_layout=portrait_layout
 	room.frame_camera(size)
+	# Resizing a live or paused shift repositions all actors and
+	# glasses immediately; no simulation tick or change of selected lane.
+	if changed and running and game is ModernLaneState and room.theme_index==(game as ModernLaneState).venue:
+		room.sync_lanes(game as ModernLaneState,0.)
+	# Staged room (if any) must adopt the same portrait/landscape framing.
+	if is_instance_valid(staged_room):
+		staged_room.portrait_layout=portrait_layout
+		staged_room.frame_camera(size)
 	refresh_labels()
 # Hold the texture and baked rig resources until the matching room uses them.
 func preload_art(index:int,part:int):
@@ -87,7 +97,7 @@ func begin_scene_warm(index:int):
 		staged_view.size=Vector2i(384,roundi(384/aspect)) if aspect>=1. else Vector2i(roundi(384*aspect),384)
 		staged_view.msaa_3d=scene_view.msaa_3d
 		add_child(staged_view)
-		staged_room=ModernLaneRoom.new();staged_room.initial_venue=index
+		staged_room=ModernLaneRoom.new();staged_room.initial_venue=index;staged_room.portrait_layout=portrait_layout
 		staged_view.add_child(staged_room)
 		staged_room.set_quality(quality)
 		staged_room.frame_camera(size)
@@ -121,6 +131,7 @@ func activate_venue(index:int):
 		staged_room=null
 		remove_child(staged_view);staged_view.queue_free();staged_view=null
 		staged_ready=false
+		room.portrait_layout=portrait_layout
 		room.frame_camera(size)
 		room.set_quality(quality)
 	else:
@@ -164,11 +175,11 @@ func refresh_labels():
 	if not is_instance_valid(notice) or not is_instance_valid(room) or not is_instance_valid(game):return
 	var scale_factor:float=clampf(minf(size.x,size.y)/640.,.57,1.7)
 	notice.text=game.message if game.message_time>0. else ("HOLD SERVE • RELEASE WHEN FULL" if game.fill_required else "CATCH THE RETURNING GLASSES")
-	notice.add_theme_font_size_override("font_size",maxi(12,roundi(20.*scale_factor)))
+	notice.add_theme_font_size_override("font_size",maxi(12,roundi((24. if portrait_layout else 20.)*scale_factor)))
 	notice.position=Vector2(0,maxf(0.,size.y-28.*scale_factor));notice.size=Vector2(size.x,28.*scale_factor)
 	for lane in range(lane_badges.size()):
 		var l:Label=lane_badges[lane];var p:Vector2=screen_point(lane,1.)
-		l.add_theme_font_size_override("font_size",maxi(13,roundi(22.*scale_factor)))
+		l.add_theme_font_size_override("font_size",maxi(13,roundi((26. if portrait_layout else 22.)*scale_factor)))
 		l.add_theme_color_override("font_color",Color("#58f1d3") if lane==game.selected else Color("#dceaf0"))
 		l.position=Vector2(clampf(p.x-36.*scale_factor,0.,size.x-25.*scale_factor),clampf(p.y-11.*scale_factor,0.,size.y-27.*scale_factor))
 		l.size=Vector2(25.,25.)*scale_factor

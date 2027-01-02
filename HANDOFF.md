@@ -1,4 +1,7 @@
 # Development handoff
+
+## 2027-01-01 — v0.5.8 consistent portrait composition
+Both modes now share normalized portrait lane centers and a larger common control deck. Modern uses fixed horizontal world span and scaled row separation instead of shrinking the counter length to fit tall screens; OG uses gentler taper. The existing landscape framing, gameplay and audio are retained. Regression smoke tests cover 16:9 and tall phone safe areas.
 ## 2027-01-01 — v0.5.7 startup and venue-transition optimization
 - Bakes all 17 production rig meshes/skins/pose metadata offline using the unchanged sculpting routine; loads these from compressed resources in Android/Web exports and retains a developer-only runtime generation fallback. CI regenerates the 17 .res files and validates Web PCK paths. No artwork, mesh detail, audio, or rules changed.
 - Frame-separated opening venue geometry/texture/rig/audio preparation behind menu, true progress on early click or uncached practice/restart. Preloads next venue data during gameplay and stages a single isolated 3D scene during the existing level-clear break; adopts the prepared room/camera without touching live game state. Fallback construction if the next room is not ready. Retains only one queued room and removes dummy actors before play. No extra round timer or score changes.
