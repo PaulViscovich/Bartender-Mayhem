@@ -7,6 +7,8 @@ signal game_ended(score:int)
 signal cue_requested(cue:String)
 var game:=RetroRushState.new()
 var board:RetroBoard
+var shell_board:CupShellBoard
+var shell_footer:Label
 var header:Panel
 var footer:Panel
 var title_label:Label
@@ -152,6 +154,9 @@ func _ready():
 	pause_button=new_button("II",func():pause_requested.emit());header.add_child(pause_button)
 	board=create_board();board.game=game;add_child(board)
 	board.lane_tapped.connect(select)
+	shell_board=CupShellBoard.new();shell_board.game=game.shell_game
+	add_child(shell_board);shell_board.cup_chosen.connect(choose_shell_cup)
+	shell_footer=new_label("WATCH • FOLLOW • PICK",GOLD);footer.add_child(shell_footer);shell_footer.hide()
 	lane_group=Panel.new();lane_group.mouse_filter=Control.MOUSE_FILTER_IGNORE;lane_group.add_theme_stylebox_override("panel",style(Color("#171f35"),Color("#2e3e5c")));footer.add_child(lane_group)
 	serve_group=Panel.new();serve_group.mouse_filter=Control.MOUSE_FILTER_IGNORE;serve_group.add_theme_stylebox_override("panel",style(Color("#142d30"),Color("#375e58")));footer.add_child(serve_group)
 	up_button=direction_button(Vector2i(0,-1),func():move(-1));footer.add_child(up_button)
@@ -191,6 +196,9 @@ func layout_in(area:Rect2,whole:Vector2):
 	at(header,Rect2(area.position,Vector2(w,hh)))
 	at(footer,Rect2(area.position+Vector2(0,h-fh),Vector2(w,fh)))
 	at(board,Rect2(area.position+Vector2(0,hh),Vector2(w,maxf(1.,h-hh-fh))))
+	at(shell_board,board.get_rect())
+	at(shell_footer,Rect2(0,0,w,fh))
+	fit(shell_footer,27.*u,w)
 	var bw:float=maxf(HUD_BUTTON_MIN_PX,HUD_BUTTON_PX*u)
 	var pause_x:float=w-pad-bw
 	var mute_x:float=pause_x-bw-pad
@@ -231,7 +239,7 @@ func layout_in(area:Rect2,whole:Vector2):
 	at(down_button,Rect2(center_x,pad+arrow_h+gap,arrow_w,arrow_h))
 	at(right_button,Rect2(center_x+arrow_w+gap,pad,arrow_w,bh))
 	# Fit the long ready label once to avoid clipping while holding.
-	pour_button.text="RELEASE"
+	pour_button.text="NO SERVE"
 	fit(pour_button,minf(SERVE_TEXT_SIZE_PX*u+SERVE_TEXT_EXTRA_PX,bh*SERVE_TEXT_HEIGHT_RATIO),serve_w)
 	at(pour_button,Rect2(serve_x,pad,serve_w,bh))
 	refresh_serve_label()
@@ -260,6 +268,19 @@ func hold_pour_start():
 	if game.fill_required:pour_start()
 func hold_pour_release():
 	if game.fill_required:pour_release()
+func choose_shell_cup(slot:int):
+	if suspended or not active:return
+	if game.choose_shell_cup(slot):
+		consume_events();refresh()
+func refresh_shell_board():
+	var showing:bool=game.in_shell_bonus()
+	if shell_board.visible!=showing:
+		shell_board.visible=showing;board.visible=not showing
+		shell_footer.visible=showing
+		for c in [lane_group,serve_group,up_button,down_button,left_button,right_button,pour_button]:c.visible=not showing
+		clear_touch_controls()
+		if showing:shell_board.configure(game.room_index(),not (game is ModernLaneState))
+	if showing:shell_board.refresh_frame()
 func pour_start():
 	if suspended or not active:return
 	game.begin_pour();consume_events();refresh()
@@ -274,7 +295,7 @@ func cancel_controls():
 	clear_touch_controls();game.cancel_controls();refresh()
 func touch_button_at(pos:Vector2)->Button:
 	for button in [up_button,down_button,left_button,right_button,pour_button]:
-		if button.get_global_rect().has_point(pos):return button
+		if button.visible and not button.disabled and button.get_global_rect().has_point(pos):return button
 	return null
 func _input(event:InputEvent):
 	# Keep regular mouse/keyboard behavior, but own gameplay touches by
@@ -345,21 +366,24 @@ func update_pour_fill():
 	if sb and sb.border_color!=edge:sb.border_color=edge
 
 func refresh_serve_label():
-	var text:String="RELEASE" if game.fill_required and game.pouring and game.fill>=RetroRushState.FILL_READY else ("FILLING" if game.fill_required and game.pouring else "SERVE")
+	var bonus:bool=game.in_cup_bonus() or game.in_shell_bonus()
+	var text:String="NO SERVE" if bonus else ("RELEASE" if game.fill_required and game.pouring and game.fill>=RetroRushState.FILL_READY else ("FILLING" if game.fill_required and game.pouring else "SERVE"))
+	if pour_button.disabled!=bonus:pour_button.disabled=bonus
 	if pour_button.text!=text:pour_button.text=text
 
 # The shared HUD is event/dirty driven; the derived modern controller
 # supplies its own labels directly rather than overwriting retro strings.
 func hud_context()->String:return ""
-func hud_title()->String:return "OG ARCADE"
-func hud_wave()->String:return "BONUS" if game.state in ["bonus","bonus_clear"] else "STAGE  "+str(game.wave)
+func hud_title()->String:return "SHELL GAME" if game.in_shell_bonus() else ("CUP BONUS" if game.in_cup_bonus() else "OG ARCADE")
+func bonus_count_label()->String:return "CUPS %d/%d"%[game.bonus_caught,RetroRushState.BONUS_GLASS_COUNT]
+func hud_wave()->String:return "FIVE CUPS" if game.in_shell_bonus() else (bonus_count_label() if game.in_cup_bonus() else "STAGE  "+str(game.wave))
 func hud_lives()->String:return "LIVES  "+str(game.lives())
 func hud_best()->String:return "BEST  %06d"%maxi(high_score,game.score)
 func fit_title():
-	pass
+	fit(title_label,maxf(12.,title_label.size.y*(.52 if board.portrait_layout else .37)),title_label.size.x)
 
 func refresh(update_board:bool=true):
-	var signature:Array=[game.score,game.lives(),game.wave,game.state,game.room_index(),game.streak,high_score,hud_context(),game.fill_required]
+	var signature:Array=[game.score,game.lives(),game.wave,game.state,game.room_index(),game.streak,high_score,hud_context(),game.fill_required,game.bonus_caught if game.in_cup_bonus() else -1]
 	if signature!=hud_signature:
 		hud_signature=signature
 		var title:String=hud_title()
@@ -367,18 +391,25 @@ func refresh(update_board:bool=true):
 			title_label.text=title;fit_title()
 		score_label.text="SCORE  %06d"%game.score
 		life_label.text=hud_lives()
-		wave_label.text=hud_wave()
+		var wave_text:String=hud_wave()
+		if wave_label.text!=wave_text:
+			wave_label.text=wave_text
+			fit(wave_label,maxf(12.,wave_label.size.y*(.52 if board.portrait_layout else .37)),wave_label.size.x)
 		best_label.text=hud_best()
 		pour_button.action_mode=BaseButton.ACTION_MODE_BUTTON_RELEASE if game.fill_required else BaseButton.ACTION_MODE_BUTTON_PRESS
+	refresh_shell_board()
 	refresh_serve_label()
 	update_pour_fill()
-	if update_board:board.request_frame()
+	if update_board and not game.in_shell_bonus():board.request_frame()
 
 func _process(delta:float):
 	if not active or suspended or simulate:return
 	game.tick(delta);consume_events();refresh()
 func key_event(event:InputEventKey)->bool:
 	if not active or suspended:return false
+	if game.in_shell_bonus():
+		if event.pressed and not event.echo and event.keycode>=KEY_1 and event.keycode<=KEY_5:choose_shell_cup(event.keycode-KEY_1)
+		return true
 	if event.keycode in [KEY_LEFT,KEY_A,KEY_RIGHT,KEY_D]:
 		var dir:int=1 if event.keycode in [KEY_LEFT,KEY_A] else -1
 		if event.pressed:walk(dir)

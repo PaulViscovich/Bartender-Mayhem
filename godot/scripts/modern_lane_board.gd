@@ -202,8 +202,10 @@ func request_frame():
 	refresh_labels()
 func refresh_labels():
 	if not is_instance_valid(notice) or not is_instance_valid(room) or not is_instance_valid(game):return
-	var message:String=game.message if game.message_time>0. else ("HOLD SERVE • RELEASE WHEN FULL" if game.fill_required else "CATCH THE RETURNING GLASSES")
-	if notice.text!=message:notice.text=message
+	var message:String=game.cup_bonus_caption() if game.in_cup_bonus() else ("ROUND CLEAR • "+game.upcoming_bonus_caption() if game.venue_bonus_next() else (game.message if game.message_time>0. else ("HOLD SERVE • RELEASE WHEN FULL" if game.fill_required else "CATCH THE RETURNING GLASSES")))
+	if notice.text!=message:
+		notice.text=message
+		notice.add_theme_color_override("font_color",Color("#ffcb73") if game.in_cup_bonus() or game.venue_bonus_next() else Color("#fff1d4"))
 	# The camera, viewport resolution and lane geometry are static
 	# between resizes/venue changes. Project once, not every game tick.
 	var needs_geometry:bool=label_geometry_dirty or label_geometry_size!=size or label_render_size!=scene_view.size or label_geometry_portrait!=portrait_layout

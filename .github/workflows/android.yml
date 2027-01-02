@@ -113,6 +113,14 @@ jobs:
           xvfb-run -a -s "-screen 0 1600x1600x24" timeout 45s godot --path godot --resolution 1280x720 -- --preview="$PWD/previews/og-halftime.png" --retro-preview --og-venue=1 --safe-preview 2>&1 | tee -a /tmp/og-render.log
           xvfb-run -a -s "-screen 0 1600x1600x24" timeout 45s godot --path godot --resolution 1280x720 -- --preview="$PWD/previews/og-amp-yard.png" --retro-preview --og-venue=2 --safe-preview 2>&1 | tee -a /tmp/og-render.log
           xvfb-run -a -s "-screen 0 1600x1600x24" timeout 45s godot --path godot --resolution 1280x720 -- --preview="$PWD/previews/og-lunar-depot.png" --retro-preview --og-venue=3 --safe-preview 2>&1 | tee -a /tmp/og-render.log
+          xvfb-run -a -s "-screen 0 1600x1600x24" timeout 45s godot --path godot --resolution 720x1280 -- --preview="$PWD/previews/og-shell-portrait.png" --retro-preview --shell-preview --safe-preview 2>&1 | tee -a /tmp/og-render.log
+          xvfb-run -a -s "-screen 0 1600x1600x24" timeout 45s godot --path godot --resolution 720x1280 -- --preview="$PWD/previews/og-cup-bonus-portrait.png" --retro-preview --cup-bonus-preview --safe-preview 2>&1 | tee -a /tmp/og-render.log
+          xvfb-run -a -s "-screen 0 1600x1600x24" timeout 45s godot --path godot --resolution 1280x720 -- --preview="$PWD/previews/og-shell-landscape.png" --retro-preview --shell-preview --safe-preview 2>&1 | tee -a /tmp/og-render.log
+          xvfb-run -a -s "-screen 0 1600x1600x24" timeout 45s godot --path godot --resolution 1280x720 -- --preview="$PWD/previews/og-cup-bonus-landscape.png" --retro-preview --cup-bonus-preview --safe-preview 2>&1 | tee -a /tmp/og-render.log
+          xvfb-run -a -s "-screen 0 1600x1600x24" timeout 45s godot --path godot --resolution 720x1280 -- --preview="$PWD/previews/modern-shell-portrait.png" --shell-preview --safe-preview 2>&1 | tee -a /tmp/og-render.log
+          xvfb-run -a -s "-screen 0 1600x1600x24" timeout 45s godot --path godot --resolution 720x1280 -- --preview="$PWD/previews/modern-cup-bonus-portrait.png" --cup-bonus-preview --safe-preview 2>&1 | tee -a /tmp/og-render.log
+          xvfb-run -a -s "-screen 0 1600x1600x24" timeout 45s godot --path godot --resolution 1280x720 -- --preview="$PWD/previews/modern-shell-landscape.png" --shell-preview --safe-preview 2>&1 | tee -a /tmp/og-render.log
+          xvfb-run -a -s "-screen 0 1600x1600x24" timeout 45s godot --path godot --resolution 1280x720 -- --preview="$PWD/previews/modern-cup-bonus-landscape.png" --cup-bonus-preview --safe-preview 2>&1 | tee -a /tmp/og-render.log
           ! grep -q "SCRIPT ERROR" /tmp/og-render.log
           xvfb-run -a -s "-screen 0 1600x1600x24" timeout 45s godot --path godot --resolution 1280x720 -- --preview="$PWD/previews/og-options-landscape.png" --og-options-preview --safe-preview
           xvfb-run -a -s "-screen 0 1600x1600x24" timeout 45s godot --path godot --resolution 720x1280 -- --preview="$PWD/previews/og-options-portrait.png" --og-options-preview --safe-preview
@@ -129,23 +137,23 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Last-Call-v0.6.6-previews
+          name: Last-Call-v0.6.7-previews
           path: previews/*.png
           if-no-files-found: warn
       - name: Export native Android APK
         run: |
           mkdir -p "$PWD/godot/build"
-          godot --headless --path godot --export-debug Android "$PWD/godot/build/Last-Call-v0.6.6.apk"
-          test -s godot/build/Last-Call-v0.6.6.apk
-          unzip -t godot/build/Last-Call-v0.6.6.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose godot/build/Last-Call-v0.6.6.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging godot/build/Last-Call-v0.6.6.apk > /tmp/last-call-badging.txt
-          grep -F "package: name='com.pavsoftworks.bartendermayhem' versionCode='36' versionName='0.6.6'" /tmp/last-call-badging.txt
+          godot --headless --path godot --export-debug Android "$PWD/godot/build/Last-Call-v0.6.7.apk"
+          test -s godot/build/Last-Call-v0.6.7.apk
+          unzip -t godot/build/Last-Call-v0.6.7.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose godot/build/Last-Call-v0.6.7.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging godot/build/Last-Call-v0.6.7.apk > /tmp/last-call-badging.txt
+          grep -F "package: name='com.pavsoftworks.bartendermayhem' versionCode='37' versionName='0.6.7'" /tmp/last-call-badging.txt
           grep -Fx "application-label:'Last Call'" /tmp/last-call-badging.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: Last-Call-v0.6.6-APK
-          path: godot/build/Last-Call-v0.6.6.apk
+          name: Last-Call-v0.6.7-APK
+          path: godot/build/Last-Call-v0.6.7.apk
           if-no-files-found: error
       - name: Export browser edition with the single-threaded WebGL renderer
         run: |
@@ -159,6 +167,6 @@ jobs:
           ls -lh godot/build/web
       - uses: actions/upload-artifact@v4
         with:
-          name: Last-Call-v0.6.6-Web
+          name: Last-Call-v0.6.7-Web
           path: godot/build/web/
           if-no-files-found: error

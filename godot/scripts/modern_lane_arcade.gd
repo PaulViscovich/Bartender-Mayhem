@@ -31,15 +31,17 @@ func set_quality(value:bool):
 		var modern_board:ModernLaneBoard=board
 		modern_board.set_quality(value)
 func hud_context()->String:return (game as ModernLaneState).mode
-func hud_title()->String:return ShiftState.VENUES[(game as ModernLaneState).venue].name
-func hud_wave()->String:return ("WAVE " if (game as ModernLaneState).mode=="practice" else "LEVEL ")+str(game.wave)
+func hud_title()->String:return "SHELL GAME" if game.in_shell_bonus() else ("CUP BONUS" if game.in_cup_bonus() else ShiftState.VENUES[(game as ModernLaneState).venue].name)
+func hud_wave()->String:
+	if game.in_shell_bonus():return "FIVE CUPS"
+	if game.in_cup_bonus():return bonus_count_label()
+	var state:ModernLaneState=game
+	return "WAVE "+str(state.wave) if state.mode=="practice" else "LV %d • R%d/%d"%[state.wave,state.round_in_venue(),state.ROUNDS_PER_VENUE]
 func hud_lives()->String:return "PRACTICE ∞" if (game as ModernLaneState).mode=="practice" else "LIVES "+str(game.lives())
 func hud_best()->String:return "STREAK ×"+str(maxi(1,game.streak))
-func fit_title():
-	fit(title_label,maxf(12.,title_label.size.y*(.52 if board.portrait_layout else .37)),title_label.size.x)
 func suspension_changed():
 	if is_instance_valid(board):
-		(board as ModernLaneBoard).set_render_suspended(suspended)
+		(board as ModernLaneBoard).set_render_suspended(suspended or game.in_shell_bonus())
 func layout_in(area:Rect2,whole:Vector2):
 	super.layout_in(area,whole)
 	if is_instance_valid(board):
@@ -74,4 +76,6 @@ func _process(delta:float):
 	if not active or suspended or simulate:return
 	game.tick(delta);consume_events();refresh(false)
 	var modern_board:ModernLaneBoard=board
-	modern_board.sync_scene(delta)
+	var suspend_render:bool=suspended or game.in_shell_bonus()
+	if modern_board.render_suspended!=suspend_render:modern_board.set_render_suspended(suspend_render)
+	if not game.in_shell_bonus():modern_board.sync_scene(delta)

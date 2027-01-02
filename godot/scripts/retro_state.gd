@@ -146,6 +146,8 @@ var serial:int=0
 var bonus_left:int=0
 var bonus_timer:float=0.
 var bonus_caught:int=0
+var bonus_round_index:int=0
+var shell_game:=CupShellState.new()
 func stage_index()->int:return posmod(wave-1,STAGES_PER_LOOP)
 func loop_index()->int:return floori(float(wave-1)/STAGES_PER_LOOP)
 func room_index()->int:return STAGES[stage_index()][StageField.ROOM]
@@ -171,6 +173,26 @@ func award(points:int):
 			events.append({"type":"catch"})
 func advance_wave():
 	wave+=1;start_wave()
+func in_cup_bonus()->bool:return state=="bonus" or state=="bonus_clear"
+func venue_bonus_next()->bool:return state=="between" and room_index()!=next_room_index()
+func in_shell_bonus()->bool:return state=="shell"
+func next_bonus_is_shell()->bool:return bonus_round_index%2==0
+func upcoming_bonus_caption()->String:return "SHELL GAME NEXT" if next_bonus_is_shell() else "CUP BONUS NEXT"
+func cup_bonus_caption()->String:
+	if state=="bonus_clear":
+		return "PERFECT! +%d • NEXT ROOM"%BONUS_PERFECT_POINTS if bonus_caught==BONUS_GLASS_COUNT else "CAUGHT %d/%d • NEXT ROOM"%[bonus_caught,BONUS_GLASS_COUNT]
+	return "CATCH %d CUPS • NO LIFE LOST"%BONUS_GLASS_COUNT
+func start_intervenue_bonus():
+	if next_bonus_is_shell():
+		cancel_controls();player_pos=TAP_POSITION;prev_player_pos=TAP_POSITION
+		state="shell";shell_game.start(rng.state ^ wave)
+	else:start_bonus()
+	bonus_round_index+=1
+func choose_shell_cup(slot:int)->bool:
+	if not in_shell_bonus() or not shell_game.choose(slot):return false
+	if shell_game.correct:
+		award(CupShellState.CORRECT_POINTS);events.append({"type":"catch"})
+	return true
 func start_bonus():
 	cancel_controls();player_pos=TAP_POSITION;prev_player_pos=TAP_POSITION
 	state="bonus";bonus_left=BONUS_GLASS_COUNT;bonus_timer=BONUS_INITIAL_DELAY_SECONDS;bonus_caught=0
@@ -202,7 +224,7 @@ func tick_bonus(dt:float):
 		events.append({"type":"wave"})
 func reset():
 	score=0;streak=0;served=0;cleared=0;caught=0;strikes=0;bonus_lives=0;next_extra=FIRST_EXTRA_LIFE_POINTS
-	wave=1;selected=DEFAULT_LANE;clock=0;serial=0
+	wave=1;selected=DEFAULT_LANE;clock=0;serial=0;bonus_round_index=0
 	events.clear();start_wave(true)
 func start_wave(initial:bool=false):
 	guests.clear();cups.clear();returns.clear();departing.clear();tips.clear()
@@ -298,6 +320,10 @@ func tick(dt:float):
 	if state=="lost" or state=="ready":return
 	clock+=dt
 	if message_time>0:message_time=maxf(0,message_time-dt)
+	if in_shell_bonus():
+		shell_game.tick(dt)
+		if shell_game.phase==CupShellState.Phase.DONE:advance_wave()
+		return
 	if state=="bonus":
 		update_walk(dt);tick_bonus(dt);return
 	if state=="bonus_clear":
@@ -307,7 +333,7 @@ func tick(dt:float):
 	if state=="between":
 		wave_wait-=dt
 		if wave_wait<=0:
-			if room_index()!=next_room_index():start_bonus()
+			if room_index()!=next_room_index():start_intervenue_bonus()
 			else:advance_wave()
 		return
 	update_walk(dt)

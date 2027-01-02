@@ -180,11 +180,14 @@ func _ready():
 				if a.begins_with("--og-venue="):
 					retro.game.wave=[1,4,7,10][clampi(int(a.trim_prefix("--og-venue=")),0,3)]
 					retro.game.start_wave(true)
-			retro.game.select_lane(1)
-			retro.game.begin_pour()
-			for _i in range(4):retro.game.tick(.12)
-			retro.game.release_pour()
-			for _i in range(3):retro.game.tick(.12)
+			if "--shell-preview" in args or "--cup-bonus-preview" in args:
+				preview_venue_bonus(retro,"--shell-preview" in args)
+			else:
+				retro.game.select_lane(1)
+				retro.game.begin_pour()
+				for _i in range(4):retro.game.tick(.12)
+				retro.game.release_pour()
+				for _i in range(3):retro.game.tick(.12)
 			retro.refresh()
 		elif "--og-options-preview" in args:show_og_options()
 		elif "--venue-picker-preview" in args:show_venues("practice")
@@ -203,29 +206,32 @@ func _ready():
 			var mstate:ModernLaneState=modern.game
 			var mboard:ModernLaneBoard=modern.board
 			modern.simulate=true
-			for i in range(11):
-				mstate.tick(.12);mboard.sync_scene(.12)
-			if "--row-visibility-preview" in args:
-				mstate.guests.clear();mstate.departing.clear()
-				mstate.spawn_guest(0,.28);mstate.spawn_guest(0,.72)
-				for lane in range(1,4):mstate.spawn_guest(lane,.45+.10*lane)
-				mstate.select_lane(1)
-				mboard.sync_scene(0.)
-			if "--collectibles-preview" in args:
-				mstate.cups.append({"lane":1,"x":.36})
-				mstate.returns.append({"lane":2,"x":.58,"tip":false})
-				mstate.tips.append({"lane":0,"x":.48,"ttl":5.})
-				mstate.tips.append({"lane":3,"x":.32,"ttl":5.})
-			elif "--patron-sip-preview" in args:
-				mstate.guests[1].x=.44;mstate.guests[1].phase="drink";mstate.guests[1].drink_left=.42
-			elif "--patron-reaction-preview" in args:
-				mstate.guests[1].x=.35;mstate.guests[1].target=.78;mstate.guests[1].phase="push"
+			if "--shell-preview" in args or "--cup-bonus-preview" in args:
+				preview_venue_bonus(modern,"--shell-preview" in args)
 			else:
-				mstate.cups.append({"lane":1,"x":.36})
-				mstate.returns.append({"lane":2,"x":.58,"tip":false})
-			for i in range(6):
-				if "--patron-walk-preview" in args:mstate.tick(.08)
-				mboard.sync_scene(.08)
+				for i in range(11):
+					mstate.tick(.12);mboard.sync_scene(.12)
+				if "--row-visibility-preview" in args:
+					mstate.guests.clear();mstate.departing.clear()
+					mstate.spawn_guest(0,.28);mstate.spawn_guest(0,.72)
+					for lane in range(1,4):mstate.spawn_guest(lane,.45+.10*lane)
+					mstate.select_lane(1)
+					mboard.sync_scene(0.)
+				if "--collectibles-preview" in args:
+					mstate.cups.append({"lane":1,"x":.36})
+					mstate.returns.append({"lane":2,"x":.58,"tip":false})
+					mstate.tips.append({"lane":0,"x":.48,"ttl":5.})
+					mstate.tips.append({"lane":3,"x":.32,"ttl":5.})
+				elif "--patron-sip-preview" in args:
+					mstate.guests[1].x=.44;mstate.guests[1].phase="drink";mstate.guests[1].drink_left=.42
+				elif "--patron-reaction-preview" in args:
+					mstate.guests[1].x=.35;mstate.guests[1].target=.78;mstate.guests[1].phase="push"
+				else:
+					mstate.cups.append({"lane":1,"x":.36})
+					mstate.returns.append({"lane":2,"x":.58,"tip":false})
+				for i in range(6):
+					if "--patron-walk-preview" in args:mstate.tick(.08)
+					mboard.sync_scene(.08)
 			modern.refresh()
 			preview_mode=true
 		await get_tree().process_frame
@@ -234,6 +240,23 @@ func _ready():
 		var img=get_viewport().get_texture().get_image()
 		img.save_png(preview_path)
 		get_tree().quit()
+func preview_venue_bonus(arcade:RetroArcade,shell:bool):
+	var r:RetroRushState=arcade.game
+	while r.room_index()==r.next_room_index():r.advance_wave()
+	r.bonus_round_index=0 if shell else 1
+	end_round_for_test(r)
+	for i in range(11):r.tick(.2)
+	if shell:
+		assert(r.in_shell_bonus())
+		for i in range(23):r.tick(.1)
+		arcade.refresh()
+		return
+	assert(r.state=="bonus")
+	for i in range(25):
+		if not r.returns.is_empty():r.select_lane(r.returns[0].lane)
+		r.tick(.1)
+	arcade.refresh()
+	if arcade is ModernLaneArcade:(arcade.board as ModernLaneBoard).sync_scene(0.)
 func ensure_legacy_lounge():
 	if is_instance_valid(lounge):return
 	lounge=LoungeScene.new();view.add_child(lounge)
@@ -480,16 +503,17 @@ func tick_preparation(delta:float):
 		return
 	if modern.active and not modern.suspended:
 		var state:ModernLaneState=modern.game
-		if state.mode=="practice" or state.state not in ["playing","between"]:return
+		if state.mode=="practice" or state.state not in ["playing","between","bonus","bonus_clear","shell"]:return
 		if state.clock<PREP_PLAY_START_SECONDS:return
-		var next:int=posmod(state.venue+1,ShiftState.VENUES.size())
+		var next:int=state.next_venue_index()
 		if prep_index!=next:reset_preparation(next)
 		prep_delay-=delta
 		if prep_delay>0:return
 		# While playing, only load one asset at a time. The room and
 		# warm draw run in the existing two-second level-clear break.
-		prepare_step(next,state.state=="between")
-		prep_delay=PREP_PLAY_INTERVAL_SECONDS if state.state=="playing" else PREP_INTERMISSION_INTERVAL_SECONDS
+		var stage_next_room:bool=state.venue_bonus_next() or state.in_cup_bonus() or state.in_shell_bonus()
+		prepare_step(next,stage_next_room)
+		prep_delay=PREP_INTERMISSION_INTERVAL_SECONDS if stage_next_room else PREP_PLAY_INTERVAL_SECONDS
 	elif shift.state=="menu" and menu.visible and not overlay.visible:
 		if prep_index!=0 or (prep_step>=PrepStage.COMPLETE and not board.scene_prepared(0)):
 			reset_preparation(0);prep_delay=PREP_PLAY_INTERVAL_SECONDS
@@ -1573,24 +1597,28 @@ func run_preparation_test():
 		await get_tree().process_frame
 	assert(prep_index==1 and prep_step==PrepStage.WARM_SCENE and not is_instance_valid(b.staged_room))
 	assert(track_streams.has("irish") and music_key=="saloon","Preloading must not change audible music")
-	# Trigger the actual two-second clearance. The next room renders in an
-	# isolated viewport, then the live state adopts it without rebuilding.
+	# Exercise the final-round clearance and actual shell-game transition.
+	for round_number in range(2,ModernLaneState.ROUNDS_PER_VENUE+1):
+		r.advance_wave()
+		assert(r.wave==round_number and r.venue==0 and b.room.theme_index==0)
+	# The next room renders in an isolated viewport before the live swap.
 	r.guests.clear();r.cups.clear();r.returns.clear();r.departing.clear();r.tips.clear();r.to_spawn=0
 	r.score=2468;r.strikes=1
 	r.tick(.01)
 	assert(r.state=="between")
 	var cleared_score:int=r.score # normal level-clear bonus has already been awarded
 	deadline=Time.get_ticks_msec()+15000
-	while not b.staged_ready and r.state=="between" and Time.get_ticks_msec()<deadline:
+	while not b.staged_ready and r.venue==0 and Time.get_ticks_msec()<deadline:
 		await get_tree().process_frame
 	assert(b.staged_ready and is_instance_valid(b.staged_room) and b.staged_room.theme_index==1)
 	var prepared:ModernLaneRoom=b.staged_room
 	assert(b.room.theme_index==0 and r.venue==0 and r.score==cleared_score and r.strikes==1)
 	deadline=Time.get_ticks_msec()+15000
 	while r.venue==0 and Time.get_ticks_msec()<deadline:
+		if r.in_shell_bonus() and r.shell_game.phase==CupShellState.Phase.PICK:modern.choose_shell_cup(r.shell_game.target_slot())
 		await get_tree().process_frame
-	assert(r.venue==1 and r.wave==2 and b.room==prepared and not is_instance_valid(b.staged_view))
-	assert(r.score==cleared_score and r.strikes==1 and music_key=="irish")
+	assert(r.venue==1 and r.wave==ModernLaneState.ROUNDS_PER_VENUE+1 and b.room==prepared and not is_instance_valid(b.staged_view))
+	assert(r.score==cleared_score+CupShellState.CORRECT_POINTS and r.strikes==1 and music_key=="irish")
 	assert(b.room.get_parent()==b.scene_view and b.room.camera.is_current())
 	show_menu()
 	# Cold practice selection, cancellation, then return to Level Rush.
@@ -1893,6 +1921,7 @@ func test_modern_pacing():
 		var decision:float=0.
 		for i in range(2400):
 			if run.wave>=4 or run.state=="lost":break
+			if run.in_shell_bonus() and run.shell_game.phase==CupShellState.Phase.PICK:run.choose_shell_cup(run.shell_game.target_slot())
 			if run.state=="playing" and decision<=.0001:
 				var next_return:Dictionary={}
 				for glass in run.returns:
@@ -2057,15 +2086,42 @@ func test_modern_lanes():
 	assert(r.state=="between")
 	for i in range(12):r.tick(.2)
 	modern.consume_events();b.sync_scene(.05)
-	assert(r.venue==1 and r.wave==2 and b.room.theme_index==1 and music_key=="irish")
+	assert(r.venue==0 and r.wave==2 and b.room.theme_index==0 and music_key=="saloon")
+	end_round_for_test(r)
+	for i in range(12):r.tick(.2)
+	modern.consume_events();b.sync_scene(.05)
+	assert(r.venue==0 and r.wave==3 and r.round_in_venue()==ModernLaneState.ROUNDS_PER_VENUE)
+	end_round_for_test(r)
+	assert(r.venue_bonus_next() and r.next_bonus_is_shell())
+	assert_shell_bonus_transition(modern,r,1,true)
+	for i in range(2):r.advance_wave()
+	assert(r.venue==1 and r.wave==6 and not r.next_bonus_is_shell())
+	end_round_for_test(r)
+	for i in range(11):r.tick(.2)
+	modern.refresh();b.sync_scene(0.)
+	assert(r.state=="bonus" and r.venue==1 and modern.pour_button.disabled)
+	assert(modern.title_label.text=="CUP BONUS" and modern.wave_label.text=="CUPS 0/6")
+	var cleared_points:int=r.score
+	var strikes_before:int=r.strikes
+	for i in range(160):
+		if not r.returns.is_empty():r.select_lane(r.returns[0].lane)
+		r.tick(.1)
+		if r.state=="bonus_clear":break
+	assert(r.state=="bonus_clear" and r.bonus_caught==RetroRushState.BONUS_GLASS_COUNT)
+	assert(r.score==cleared_points+RetroRushState.BONUS_GLASS_COUNT*RetroRushState.BONUS_GLASS_POINTS+RetroRushState.BONUS_PERFECT_POINTS)
+	assert(r.strikes==strikes_before)
+	for i in range(12):r.tick(.2)
+	modern.consume_events();b.sync_scene(.05);modern.refresh()
+	assert(r.venue==2 and r.wave==7 and b.room.theme_index==2 and music_key=="diner" and not modern.pour_button.disabled)
 	var score_before:int=r.score
 	var lives_before:int=r.lives()
-	for level in range(3,18):
+	var circuit_levels:int=ShiftState.VENUES.size()*ModernLaneState.ROUNDS_PER_VENUE
+	for level in range(8,circuit_levels*2+2):
 		var old_speed:float=r.stage_speed()
 		var old_return:float=r.return_speed()
 		var old_interval:float=r.stage_interval()
 		r.advance_wave();modern.consume_events();b.sync_scene(.05)
-		assert(r.state=="playing" and r.venue==(level-1)%8 and r.wave==level)
+		assert(r.state=="playing" and r.venue==floori(float(level-1)/ModernLaneState.ROUNDS_PER_VENUE)%ShiftState.VENUES.size() and r.wave==level)
 		assert(r.stage_speed()>old_speed and r.return_speed()>old_return and r.stage_interval()<old_interval)
 		assert(music_key==ShiftState.VENUES[r.venue].track and b.room.theme_index==r.venue)
 		assert(r.score==score_before and r.lives()==lives_before)
@@ -2075,9 +2131,62 @@ func test_modern_lanes():
 	r.advance_wave();assert(r.venue==5 and r.wave==2)
 	show_menu();menu_actions[1].pressed.emit()
 	assert(r.mode=="endless" and r.venue==0 and r.wave==1 and not venue_picker.visible)
-	r.advance_wave();assert(r.venue==1 and r.wave==2)
+	r.advance_wave();assert(r.venue==0 and r.wave==2)
+	r.advance_wave();assert(r.venue==0 and r.wave==3)
+	end_round_for_test(r)
+	assert_shell_bonus_transition(modern,r,1,false)
+	for i in range(2):r.advance_wave()
+	end_round_for_test(r)
+	for i in range(11):r.tick(.2)
+	assert(r.state=="bonus")
+	assert_cup_bonus_misses_are_safe(r)
+	assert(r.wave==7 and r.venue==2)
 	show_menu()
-	print("PASS: modern slender counters, opposite-side patrons, unobstructed bartender lane changes, real tap launches, customer pushback, return catch, pause, two complete level circuits with increasing pressure, direction-correct gait, practice and endless.")
+	print("PASS: modern slender counters, opposite-side patrons, unobstructed bartender lane changes, real tap launches, customer pushback, return catch, pause, two complete 24-level circuits, alternating shell and cup bonuses, direction-correct gait, practice and endless.")
+func end_round_for_test(r:RetroRushState):
+	r.guests.clear();r.cups.clear();r.returns.clear();r.departing.clear();r.tips.clear();r.to_spawn=0
+	r.tick(.05)
+	assert(r.state=="between")
+func assert_shell_bonus_transition(arcade:RetroArcade,r:RetroRushState,next_room:int,correct:bool):
+	var wave_before:int=r.wave
+	var strikes_before:int=r.strikes
+	var score_before:int=r.score
+	for i in range(11):r.tick(.2)
+	assert(r.in_shell_bonus() and r.shell_game.phase==CupShellState.Phase.REVEAL)
+	arcade.refresh()
+	assert(arcade.shell_board.visible and not arcade.board.visible and arcade.title_label.text=="SHELL GAME")
+	assert(not r.choose_shell_cup(0),"Cannot pick before shuffling completes")
+	var token_before:int=r.shell_game.target_id
+	for i in range(100):
+		r.tick(.1)
+		if r.shell_game.phase==CupShellState.Phase.PICK:break
+	assert(r.shell_game.phase==CupShellState.Phase.PICK and r.shell_game.swaps_finished==CupShellState.SWAP_COUNT)
+	assert(r.shell_game.target_id==token_before and r.shell_game.slots.size()==CupShellState.CUP_COUNT)
+	var unique:Dictionary={}
+	for id in r.shell_game.slots:unique[id]=true
+	assert(unique.size()==CupShellState.CUP_COUNT)
+	var chosen:int=r.shell_game.target_slot() if correct else posmod(r.shell_game.target_slot()+1,CupShellState.CUP_COUNT)
+	arcade.refresh()
+	var pos:Vector2=arcade.shell_board.get_global_rect().position+arcade.shell_board.slot_hit(chosen).get_center()
+	viewport_pointer(pos,true,true);viewport_pointer(pos,false,true)
+	assert(r.shell_game.phase==CupShellState.Phase.RESULT and r.shell_game.correct==correct,"Actual shell cup touch must resolve selection")
+	assert(not r.choose_shell_cup(chosen),"Result cannot be scored twice")
+	assert(r.score==score_before+(CupShellState.CORRECT_POINTS if correct else 0) and r.strikes==strikes_before)
+	for i in range(14):r.tick(.2)
+	arcade.consume_events();arcade.refresh()
+	if arcade is ModernLaneArcade:(arcade.board as ModernLaneBoard).sync_scene(0.)
+	assert(r.wave==wave_before+1 and r.room_index()==next_room and r.strikes==strikes_before and not arcade.shell_board.visible)
+func assert_cup_bonus_misses_are_safe(r:RetroRushState):
+	var strikes_before:int=r.strikes
+	var score_before:int=r.score
+	var wave_before:int=r.wave
+	for i in range(160):
+		for lane in range(RetroRushState.LANES):
+			if not r.returns.any(func(glass):return glass.lane==lane):
+				r.select_lane(lane);break
+		r.tick(.1)
+		if r.wave>wave_before:break
+	assert(r.wave==wave_before+1 and r.strikes==strikes_before and r.bonus_caught==0 and r.score==score_before)
 func retro_pointer(button:Button,down:bool,touch:bool):
 	viewport_pointer(button.get_global_rect().get_center(),down,touch)
 func viewport_pointer(pos:Vector2,down:bool,touch:bool,index:int=0):
@@ -2299,21 +2408,36 @@ func test_retro():
 	# Four distinct original rooms and a 13-stage cycle; bonus never costs lives.
 	r.wave=3;r.start_wave()
 	assert(r.room_index()==0 and r.next_room_index()==1)
+	end_round_for_test(r)
+	assert_shell_bonus_transition(retro,r,1,true)
+	assert(r.wave==4 and r.room_index()==1)
+	r.wave=6;r.start_wave()
+	assert(r.room_index()==1 and r.next_room_index()==2)
 	r.guests.clear();r.cups.clear();r.returns.clear();r.departing.clear();r.to_spawn=0
 	r.tick(.05)
 	for i in range(11):r.tick(.2)
 	assert(r.state=="bonus")
+	retro.refresh()
+	assert(retro.title_label.text=="CUP BONUS" and retro.wave_label.text=="CUPS 0/6" and retro.pour_button.disabled)
 	var lives_before:int=r.strikes
+	var bonus_start_score:int=r.score
 	for i in range(100):
 		if not r.returns.is_empty():r.select_lane(r.returns[0].lane)
 		r.tick(.10)
-		if r.wave==4:break
-	assert(r.wave==4 and r.room_index()==1 and r.strikes==lives_before)
+		if r.wave==7:break
+	assert(r.wave==7 and r.room_index()==2 and r.strikes==lives_before and r.bonus_caught==RetroRushState.BONUS_GLASS_COUNT)
+	assert(r.score==bonus_start_score+RetroRushState.BONUS_GLASS_COUNT*RetroRushState.BONUS_GLASS_POINTS+RetroRushState.BONUS_PERFECT_POINTS)
+	retro.refresh();assert(not retro.pour_button.disabled)
 	r.wave=13
+	r.bonus_round_index=3 # The previous third-room shell bonus was skipped in this fixture.
 	var old_speed:float=r.stage_speed()
 	assert(r.room_index()==3 and r.next_room_index()==0)
-	r.wave=14;r.start_wave()
-	assert(r.room_index()==0 and r.stage_index()==0 and r.loop_index()==1 and r.stage_speed()>.052 and old_speed>.065)
+	r.start_wave()
+	end_round_for_test(r)
+	for i in range(11):r.tick(.2)
+	assert(r.state=="bonus")
+	assert_cup_bonus_misses_are_safe(r)
+	assert(r.wave==14 and r.room_index()==0 and r.stage_index()==0 and r.loop_index()==1 and r.stage_speed()>.052 and old_speed>.065)
 	retro.pause_button.pressed.emit();assert(retro.suspended and overlay_kind=="retro_pause")
 	show_settings();close_modal();assert(overlay_kind=="retro_pause")
 	resume_retro();assert(not retro.suspended)
@@ -2325,4 +2449,4 @@ func test_retro():
 	show_menu();assert(not retro.visible and menu.visible and shift.state=="menu")
 	start_game("practice",0);assert(not retro.active and shift.state=="playing")
 	show_menu()
-	print("PASS: OG menu, four counters, hold/release, pushback and drinking, early catch, tip cooldown, all failure conditions, extra life, stage, pause, mute, result, and return to modern mode.")
+	print("PASS: OG menu, four counters, hold/release, pushback and drinking, early catch, tip cooldown, all failure conditions, extra life, stages, shell and cup bonuses, pause, mute, result, and return to modern mode.")

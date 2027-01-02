@@ -3,6 +3,7 @@ extends RetroRushState
 ## Shared sliding-glass physics with an endless original eight-venue level circuit.
 ## The old retro room sequence and its difficulty/options remain separate.
 # Modern-only tuning stays separate from the shared four-lane rules.
+const ROUNDS_PER_VENUE:=3
 const RAMP_RATE_PER_LEVEL:=.045
 const OPENING_GUEST_SPEED:=.032
 const GUEST_SPEED_INCREASE:=.112
@@ -36,11 +37,14 @@ func configure_run(game_mode:String,index:int,requires_fill:bool):
 	first_venue=venue;venues_cleared=0
 	configure_options(DEFAULT_DIFFICULTY,requires_fill)
 func room_index()->int:return venue
-func next_room_index()->int:return venue # Modern mode has its own venue transitions, no retro bonus layout.
+func round_in_venue()->int:return posmod(wave-1,ROUNDS_PER_VENUE)+1
+func next_venue_index()->int:return posmod(venue+1,ShiftState.VENUES.size())
+func next_room_index()->int:
+	return next_venue_index() if mode!="practice" and round_in_venue()==ROUNDS_PER_VENUE else venue
 func instant_tap_assist()->bool:return not fill_required
 # Start with time to learn the four lanes and empty-glass catch.
 # Later levels still increase pressure smoothly, even on subsequent circuits.
-func loop_index()->int:return floori(float(wave-1)/ShiftState.VENUES.size())
+func loop_index()->int:return floori(float(wave-1)/(ShiftState.VENUES.size()*ROUNDS_PER_VENUE))
 func difficulty_ramp()->float:return 1.-exp(-RAMP_RATE_PER_LEVEL*float(maxi(0,wave-1)))
 func stage_speed()->float:
 	return (OPENING_GUEST_SPEED+GUEST_SPEED_INCREASE*difficulty_ramp())*(PRACTICE_GUEST_SPEED_SCALE if mode=="practice" else (ENDLESS_GUEST_SPEED_SCALE if mode=="endless" else 1.))
@@ -67,12 +71,12 @@ func start_wave(initial:bool=false):
 	if initial:
 		say("TAP SERVE • CATCH EMPTY GLASSES" if not fill_required else "HOLD SERVE • RELEASE WHEN FULL",OPENING_NOTICE_SECONDS)
 	else:
-		say(("WAVE " if mode=="practice" else "LEVEL ")+str(wave)+" • "+ShiftState.VENUES[venue].name,LEVEL_NOTICE_SECONDS)
+		say("WAVE "+str(wave) if mode=="practice" else "ROUND %d/%d • %s"%[round_in_venue(),ROUNDS_PER_VENUE,ShiftState.VENUES[venue].name],LEVEL_NOTICE_SECONDS)
 	if not initial:events.append({"type":"venue","index":venue})
 func advance_wave():
-	if mode!="practice":
+	if next_room_index()!=venue:
 		venues_cleared+=1
-		venue=posmod(first_venue+venues_cleared,ShiftState.VENUES.size())
+		venue=next_venue_index()
 	wave+=1;start_wave()
 func fail(reason:String):
 	if mode=="practice":

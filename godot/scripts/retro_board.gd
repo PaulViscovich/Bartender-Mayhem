@@ -476,10 +476,10 @@ func _draw():
 		if game.selected==lane:bartender(lane)
 	rect(0,logical.y-MESSAGE_STRIP_HEIGHT,logical.x,MESSAGE_STRIP_HEIGHT,Color("#16182b"))
 	rect(0,logical.y-MESSAGE_STRIP_HEIGHT,logical.x,1,room.detail.darkened(.2))
-	var message:String=game.message if game.message_time>0 else ("TIP EXPRESS  •  CATCH ONLY" if game.state=="bonus" else ("HOLD SERVE  •  RELEASE WHEN FULL" if game.fill_required else "TAP SERVE  •  CATCH EMPTY GLASSES"))
-	center(message,logical.y-4.,7,GOLD if game.message_time>0 else INK)
+	var message:String=game.cup_bonus_caption() if game.in_cup_bonus() else (game.message if game.message_time>0 else ("HOLD SERVE  •  RELEASE WHEN FULL" if game.fill_required else "TAP SERVE  •  CATCH EMPTY GLASSES"))
+	center(message,logical.y-4.,7,GOLD if game.in_cup_bonus() or game.message_time>0 else INK)
 	if game.state=="between":
 		rect(logical.x*.15,logical.y*.38,logical.x*.70,34,Color("#101621"))
 		rect(logical.x*.15,logical.y*.38,logical.x*.70,2,CYAN)
-		center("STAGE COMPLETE",logical.y*.38+22.,14,CYAN)
+		center(game.upcoming_bonus_caption() if game.venue_bonus_next() else "STAGE COMPLETE",logical.y*.38+22.,14,GOLD if game.venue_bonus_next() else CYAN)
 	canvas_target=null
