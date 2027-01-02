@@ -17,6 +17,31 @@ const VENUES = [
 	{"name":"Space Cantina","tag":"SYNTHWAVE","music":"Futuristic synthwave","track":"space","description":"Metal bulkheads & star windows","duration":87.0,"spawn":1.7,"patience":9.5,"accent":Color("#68e7ff"),"light":Color("#afddff"),"wall":Color("#192b45"),"wood":Color("#384a60"),"floor":Color("#243f52")},
 	{"name":"Oktoberfest","tag":"BAVARIAN PARTY","music":"Fast Bavarian party music","track":"oktober","description":"Festhall timber, pennants & barrels","duration":90.0,"spawn":1.5,"patience":9.0,"accent":Color("#ffca75"),"light":Color("#fff0c1"),"wall":Color("#385477"),"wood":Color("#8a5432"),"floor":Color("#634a38")},
 ]
+# Legacy order-assignment simulation (regression-only).
+const STATION_COUNT:=3
+const MAX_QUEUE_SIZE:=3
+const MAX_MISSES:=3
+const FIRST_SPAWN_SECONDS:=1.5
+const PRACTICE_PATIENCE_SECONDS:=999.0
+const PATIENCE_DECAY_CAP_SECONDS:=2.0
+const PATIENCE_DECAY_SCALE:=100.0
+const INITIAL_POSITION:=-4.5
+const ENTRY_SPACING:=.5
+const QUEUE_FRONT_POSITION:=1.0
+const QUEUE_SPACING:=1.65
+const PRACTICE_WALK_SPEED:=2.6
+const CAREER_WALK_SPEED:=3.15
+const QUEUE_READY_TOLERANCE:=.01
+const WRONG_ORDER_PENALTY_SECONDS:=2.4
+const BASE_ORDER_POINTS:=100
+const PATIENCE_BONUS_POINTS:=40.0
+const MAX_COMBO_BONUS_LEVELS:=10
+const COMBO_POINTS:=20
+const MIN_SPAWN_INTERVAL_SECONDS:=.75
+const SPAWN_INTERVAL_DECAY_CAP_SECONDS:=.85
+const SPAWN_INTERVAL_DECAY_SCALE:=95.0
+const PRACTICE_SPAWN_EXTRA_SECONDS:=1.1
+const PATRON_VARIANTS:=4
 var rng=RandomNumberGenerator.new()
 var mode:String="career"
 var venue:int=0
@@ -26,8 +51,8 @@ var top_combo:int=0
 var served:int=0
 var misses:int=0
 var elapsed:float=0.0
-var remaining:float=75.0
-var spawn_clock:float=1.5
+var remaining:float=VENUES[0].duration
+var spawn_clock:float=FIRST_SPAWN_SECONDS
 var selected:int=0
 var queues:Array=[[],[],[]]
 var next_id:int=1
@@ -40,19 +65,19 @@ func start(game_mode:String, index:int=0, carry:bool=false):
 	if not carry:
 		score=0;combo=0;top_combo=0;served=0
 	elapsed=0;misses=0;remaining=float(VENUES[venue].duration);selected=0
-	spawn_clock=1.5
+	spawn_clock=FIRST_SPAWN_SECONDS
 	queues=[[],[],[]]
 	events.clear()
-	for lane in range(3):
+	for lane in range(STATION_COUNT):
 		spawn(lane)
 func spawn(lane:int):
-	if queues[lane].size()>=3:return
-	var patience:float=999.0 if mode=="practice" else float(VENUES[venue].patience)-minf(2.0,elapsed/100.0)
+	if queues[lane].size()>=MAX_QUEUE_SIZE:return
+	var patience:float=PRACTICE_PATIENCE_SECONDS if mode=="practice" else float(VENUES[venue].patience)-minf(PATIENCE_DECAY_CAP_SECONDS,elapsed/PATIENCE_DECAY_SCALE)
 	var n:int=queues[lane].size()
-	queues[lane].append({"id":next_id,"drink":rng.randi_range(0,3),"patron":rng.randi_range(0,3),"pos":-4.5-float(n)*0.5,"ready":false,"patience":patience,"max":patience})
+	queues[lane].append({"id":next_id,"drink":rng.randi_range(0,DRINKS.size()-1),"patron":rng.randi_range(0,PATRON_VARIANTS-1),"pos":INITIAL_POSITION-float(n)*ENTRY_SPACING,"ready":false,"patience":patience,"max":patience})
 	next_id+=1
 func select(lane:int):
-	if state=="playing":selected=clampi(lane,0,2)
+	if state=="playing":selected=clampi(lane,0,STATION_COUNT-1)
 func serve(drink:int)->String:
 	if state!="playing":return "inactive"
 	var q:Array=queues[selected]
@@ -61,10 +86,10 @@ func serve(drink:int)->String:
 	var customer:Dictionary=q[0]
 	if customer.drink!=drink:
 		combo=0
-		if mode!="practice":customer.patience-=2.4
+		if mode!="practice":customer.patience-=WRONG_ORDER_PENALTY_SECONDS
 		events.append({"type":"wrong","lane":selected,"id":customer.id});return "wrong"
 	combo+=1;top_combo=maxi(top_combo,combo);served+=1
-	var earn:int=100+roundi(clampf(float(customer.patience)/float(customer.max),0.0,1.0)*40.0)+mini(combo-1,10)*20
+	var earn:int=BASE_ORDER_POINTS+roundi(clampf(float(customer.patience)/float(customer.max),0.0,1.0)*PATIENCE_BONUS_POINTS)+mini(combo-1,MAX_COMBO_BONUS_LEVELS)*COMBO_POINTS
 	score+=earn
 	q.pop_front()
 	events.append({"type":"serve","lane":selected,"drink":drink,"earn":earn,"combo":combo,"id":customer.id})
@@ -76,25 +101,25 @@ func tick(dt:float):
 	spawn_clock-=dt
 	if spawn_clock<=0:
 		var available:Array[int]=[]
-		for lane in range(3):
-			if queues[lane].size()<3:available.append(lane)
+		for lane in range(STATION_COUNT):
+			if queues[lane].size()<MAX_QUEUE_SIZE:available.append(lane)
 		if not available.is_empty():
 			spawn(available[rng.randi_range(0,available.size()-1)])
-		spawn_clock=maxf(.75,float(VENUES[venue].spawn)-minf(.85,elapsed/95.0)+(1.1 if mode=="practice" else 0.0))
-	for lane in range(3):
+		spawn_clock=maxf(MIN_SPAWN_INTERVAL_SECONDS,float(VENUES[venue].spawn)-minf(SPAWN_INTERVAL_DECAY_CAP_SECONDS,elapsed/SPAWN_INTERVAL_DECAY_SCALE)+(PRACTICE_SPAWN_EXTRA_SECONDS if mode=="practice" else 0.0))
+	for lane in range(STATION_COUNT):
 		var q:Array=queues[lane]
 		for n in range(q.size()):
 			var c:Dictionary=q[n]
-			var target:float=1.0-float(n)*1.65
-			c.pos=minf(target,float(c.pos)+dt*(2.6 if mode=="practice" else 3.15))
-			if n==0 and c.pos>=target-.01:
+			var target:float=QUEUE_FRONT_POSITION-float(n)*QUEUE_SPACING
+			c.pos=minf(target,float(c.pos)+dt*(PRACTICE_WALK_SPEED if mode=="practice" else CAREER_WALK_SPEED))
+			if n==0 and c.pos>=target-QUEUE_READY_TOLERANCE:
 				c.ready=true;c.patience-=dt
 		if not q.is_empty() and q[0].ready and q[0].patience<=0:
 			var lost:Dictionary=q.pop_front()
 			if mode!="practice":
 				misses+=1;combo=0
 				events.append({"type":"miss","lane":lane,"id":lost.id})
-	if misses>=3:
+	if misses>=MAX_MISSES:
 		state="lost";events.append({"type":"end","win":false})
 	elif mode=="career" and remaining<=0:
 		state="complete";events.append({"type":"end","win":true})

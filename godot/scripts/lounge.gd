@@ -28,7 +28,9 @@ var theme_index:int=-1
 var clock:float=0.0
 var accent:Color=Color("#5af2d2")
 var quality:bool=true
+var initial_venue:int=0
 var shadow_mat:ShaderMaterial
+
 func _ready():
 	ambient=WorldEnvironment.new()
 	var env=Environment.new()
@@ -36,19 +38,19 @@ func _ready():
 	env.background_color=Color("#09101b")
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color=Color("#dae6f9")
-	env.ambient_light_energy=0.43
+	env.ambient_light_energy=0.48
 	env.tonemap_mode=Environment.TONE_MAPPER_FILMIC
 	ambient.environment=env
 	add_child(ambient)
 	key_light=DirectionalLight3D.new()
 	key_light.rotation_degrees=Vector3(-48,-22,0)
-	key_light.light_energy=0.90
+	key_light.light_energy=0.95
 	key_light.shadow_enabled=true
 	key_light.directional_shadow_max_distance=65
 	add_child(key_light)
 	fill_light=DirectionalLight3D.new()
 	fill_light.rotation_degrees=Vector3(-30,155,0)
-	fill_light.light_energy=0.27
+	fill_light.light_energy=0.34
 	fill_light.light_color=Color("#a5c5ff")
 	add_child(fill_light)
 	camera=Camera3D.new()
@@ -60,33 +62,39 @@ func _ready():
 	shadow_mat.shader=preload("res://scripts/contact_shadow.gdshader")
 	customers=Node3D.new()
 	add_child(customers)
-	set_venue(0)
+	set_venue(initial_venue)
 	frame_camera(Vector2(1280,500))
+
 func material(c:Color,rough:float=0.6,metal:float=0.0)->StandardMaterial3D:
 	var m=StandardMaterial3D.new()
 	m.albedo_color=c;m.roughness=rough;m.metallic=metal
 	m.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	return m
+
 func lit(c:Color,energy:float=0.8)->StandardMaterial3D:
 	var m=material(c,0.45)
 	m.emission_enabled=true;m.emission=c;m.emission_energy_multiplier=energy
 	return m
+
 func mesh_box(parent:Node3D,at:Vector3,dimensions:Vector3,mat:Material)->MeshInstance3D:
 	var obj=MeshInstance3D.new()
 	var mesh=BoxMesh.new();mesh.size=dimensions
 	obj.mesh=mesh;obj.material_override=mat;obj.position=at
 	parent.add_child(obj);return obj
+
 func cylinder(parent:Node3D,at:Vector3,rad_top:float,rad_bottom:float,height:float,mat:Material,sides:int=32)->MeshInstance3D:
 	var obj=MeshInstance3D.new()
 	var m=CylinderMesh.new()
 	m.top_radius=rad_top;m.bottom_radius=rad_bottom;m.height=height;m.radial_segments=sides
 	obj.mesh=m;obj.material_override=mat;obj.position=at
 	parent.add_child(obj);return obj
+
 func ball(parent:Node3D,at:Vector3,dimensions:Vector3,mat:Material)->MeshInstance3D:
 	var obj=MeshInstance3D.new()
 	var mesh=SphereMesh.new();mesh.radius=0.5;mesh.height=1.0;mesh.radial_segments=24;mesh.rings=12
 	obj.mesh=mesh;obj.scale=dimensions;obj.material_override=mat;obj.position=at
 	parent.add_child(obj);return obj
+
 # Photoreal-rendered venue architecture, perspective-correct on a world-space plane.
 func texture_wall(index:int):
 	var quad=MeshInstance3D.new()
@@ -101,6 +109,7 @@ func texture_wall(index:int):
 	quad.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	architecture.add_child(quad)
 	venue_wall=quad
+
 func build_realistic_details(index:int,v:Dictionary,metal:Material):
 	venue_decor=Node3D.new()
 	venue_decor.name="PhysicalVenueDetails"
@@ -113,9 +122,10 @@ func build_realistic_details(index:int,v:Dictionary,metal:Material):
 		var light=OmniLight3D.new()
 		light.position=Vector3(x,2.4,-4.5)
 		light.light_color=v.light
-		light.light_energy=.30 if index in [5,6] else .22
-		light.omni_range=7.0
+		light.light_energy=.34 if index in [5,6] else .25
+		light.omni_range=7.5
 		venue_decor.add_child(light)
+
 func set_venue(index:int):
 	if theme_index==index:return
 	theme_index=index
@@ -216,6 +226,7 @@ func set_venue(index:int):
 		mark.outline_size=6;mark.position=Vector3(x,.54,3.38)
 		station.add_child(mark)
 	frame_camera(frame_size)
+
 func bottle(parent:Node3D,at:Vector3,col:Color,metal:Material):
 	var glass_mat=material(col,.24,.12)
 	cylinder(parent,at+Vector3(0,.14,0),.095,.095,.28,glass_mat)
@@ -223,6 +234,7 @@ func bottle(parent:Node3D,at:Vector3,col:Color,metal:Material):
 	cylinder(parent,at+Vector3(0,.36,0),.043,.043,.06,glass_mat)
 	cylinder(parent,at+Vector3(0,.405,0),.047,.047,.04,metal)
 	mesh_box(parent,at+Vector3(0,.14,.096),Vector3(.14,.13,.009),material(Color("#eee1c4"),.72))
+
 func glass(parent:Node3D,col:Color)->Node3D:
 	var holder=Node3D.new();parent.add_child(holder)
 	var rim=material(Color("#d9efff"),.15,.4)
@@ -235,13 +247,11 @@ func glass(parent:Node3D,col:Color)->Node3D:
 	cylinder(holder,Vector3(0,.014,0),.086,.086,.025,rim)
 	ball(holder,Vector3(.087,.243,0),Vector3(.085,.085,.085),material(col.lightened(.22),.57))
 	return holder
+
 func frame_camera(s:Vector2):
 	if s.x<1 or s.y<1:return
 	frame_size=s
 	var aspect:float=s.x/s.y
-	# Match the island to the entire camera width, rather than zooming out to
-	# expose the edges of a fixed scenery model. Keep people and equipment
-	# undistorted: only the counter, floor and position of each station adapt.
 	camera.size=maxf(5.2,9.6/aspect)
 	framed_width=camera.size*aspect
 	var target=Vector3(0,1.76,0.0)
@@ -270,10 +280,19 @@ func frame_camera(s:Vector2):
 		venue_wall.material_override.set_shader_parameter("cover_offset",Vector2((1.-uv_scale.x)*.5,1.-uv_scale.y))
 	for i in range(column_groups.size()):
 		column_groups[i].position.x=(-1.0 if i==0 else 1.0)*framed_width*.49
+
 func lane_x(index:int)->float:
 	return lane_positions[index]
+
 func set_quality(high:bool):
 	quality=high;key_light.shadow_enabled=high
+	for person in actors.values():
+		if is_instance_valid(person) and person.has_node("RenderedPatron"):
+			person.get_node("RenderedPatron").set_shadow_casting(high)
+	for entry in departures.values():
+		if is_instance_valid(entry.person) and entry.person.has_node("RenderedPatron"):
+			entry.person.get_node("RenderedPatron").set_shadow_casting(high)
+
 func clear_customers():
 	for a in actors.values():
 		if is_instance_valid(a):a.queue_free()
@@ -281,13 +300,13 @@ func clear_customers():
 	for entry in departures.values():
 		if is_instance_valid(entry.person):entry.person.queue_free()
 	departures.clear();reactions.clear()
-# Matched original rendered figures in the real 3D queue space.
-# Retain correct scale, occlusion, floor contact, and depth behind the bar.
+
+# True 3D articulated volumetric figures fitted to each venue's photoreal patron artwork.
 func make_patron(c:Dictionary)->Node3D:
 	var person:=Node3D.new();person.name="Patron3D";customers.add_child(person)
 	var shadow:=MeshInstance3D.new()
 	shadow.name="ContactShadow"
-	var plane:=PlaneMesh.new();plane.size=Vector2(1.04,.76)
+	var plane:=PlaneMesh.new();plane.size=Vector2(1.08,.80)
 	shadow.mesh=plane;shadow.material_override=shadow_mat;shadow.position.y=.038
 	shadow.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	person.add_child(shadow)
@@ -295,11 +314,13 @@ func make_patron(c:Dictionary)->Node3D:
 	var key:=str(theme_index)+":"+str(variant)
 	if not patron_art.has(key):patron_art[key]=load("res://assets/realistic/patron_%d_%d.webp"%[theme_index,variant])
 	var figure:=PatronRig.new();figure.name="RenderedPatron"
-	var height:float=2.46 if variant==0 else 2.35
+	var height:float=PatronRig.standard_height(variant)
 	figure.position.y=.04
 	figure.setup(patron_art[key],height,theme_index,variant,int(c.id))
+	figure.set_shadow_casting(quality)
 	person.add_child(figure)
 	return person
+
 func sync(shift:ShiftState,dt:float):
 	clock+=dt
 	var live:Dictionary={}
@@ -314,6 +335,7 @@ func sync(shift:ShiftState,dt:float):
 			var target:float=1.0-float(n)*1.65
 			var moving:bool=not c.ready and float(c.pos)<target-.025
 			person.position=Vector3(x+(float(n%2)*0.14),0.0,c.pos)
+			person.rotation.y=lerpf(person.rotation.y,0.0,1.0-exp(-dt*10.0))
 			person.scale=Vector3.ONE
 			var figure:PatronRig=person.get_node("RenderedPatron")
 			var react:float=float(reactions.get(id,0.0))
@@ -332,6 +354,7 @@ func sync(shift:ShiftState,dt:float):
 			if is_instance_valid(actors[id]):actors[id].queue_free()
 			actors.erase(id)
 	advance_departures(dt)
+
 func begin_departure(id:int,lane:int,kind:String,drink:int=-1):
 	if not actors.has(id):return
 	var person:Node3D=actors[id]
@@ -342,15 +365,19 @@ func begin_departure(id:int,lane:int,kind:String,drink:int=-1):
 		cup.position=Vector3(0.,1.12,3.0-person.position.z)
 	var side:float=-1.0 if lane==0 else (1.0 if lane==2 else (-1.0 if id%2==0 else 1.0))
 	departures[id]={"person":person,"time":0.0,"lane":lane,"kind":kind,"side":side,"cup":cup,"start_z":person.position.z}
+
 func serve_animation(lane:int,drink:int,id:int):
 	begin_departure(id,lane,"served",drink)
+
 func miss_animation(lane:int,id:int):
 	begin_departure(id,lane,"missed")
+
 func wrong_animation(id:int):
 	if actors.has(id):reactions[id]=.75
+
 func advance_departures(dt:float):
-	# Departures animate independently of the active queue. They do not delay
-	# scoring, the next customer or the timer, and pause with the shift.
+	# Departures animate independently with full 165-180 degree 3D turns so patrons
+	# walk naturally back into the room showing their real 3D shoulders & backs.
 	for id in departures.keys():
 		var entry:Dictionary=departures[id]
 		var person:Node3D=entry.person
@@ -364,20 +391,25 @@ func advance_departures(dt:float):
 		var sidestep:float=smoothstep(.20,.9,t) if served else smoothstep(.06,.78,t)
 		var retreat:float=smoothstep(0.,1.58,travel)
 		person.position=Vector3(lane_x(entry.lane)+side*(sidestep*.98+retreat*.40),0.,lerpf(float(entry.start_z),-5.7,retreat))
-		person.rotation.y=side*.48*smoothstep(leave_at,leave_at+.40,t)
+		# Full 3D turnaround: 168 deg for satisfied walk-out, 180 deg for frustrated storm-off.
+		var turn_target:float=PI*0.93 if served else PI
+		person.rotation.y=side*turn_target*smoothstep(leave_at-.06,leave_at+.44,t)
 		var figure:PatronRig=person.get_node("RenderedPatron")
 		if served and t<1.26:figure.animate(dt,false,1.,"serve",t)
 		elif not served and t<.73:figure.animate(dt,false,0.,"miss",t/.73)
 		else:figure.animate(dt,true)
 		if is_instance_valid(entry.cup):
 			var cup:Node3D=entry.cup
-			var hand:Vector3=figure.position+figure.hand_position(1)+Vector3(0.,-.08,.035)
+			var hand:Vector3=figure.position+figure.hand_position(1)+Vector3(0.,-.06,.04)
 			var grab:float=smoothstep(0.,.35,t)
 			var from:Vector3=Vector3(lane_x(entry.lane)-person.position.x,1.12,3.0-person.position.z)
 			cup.position=from.lerp(hand,grab)
-			cup.rotation.z=-.43*smoothstep(.50,.72,t)*(1.-smoothstep(.93,1.21,t))
+			cup.rotation.x=.42*smoothstep(.48,.70,t)*(1.-smoothstep(.92,1.20,t))
+			cup.rotation.z=-.25*smoothstep(.48,.70,t)*(1.-smoothstep(.92,1.20,t))
 		if travel>=1.60:
 			person.queue_free();departures.erase(id)
 		else:departures[id]=entry
+
 func order_point(lane:int)->Vector2:
 	return camera.unproject_position(Vector3(lane_x(lane),2.72,1.0))
+
