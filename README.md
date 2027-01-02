@@ -1,4 +1,6 @@
-# Last Call: Bartender Mayhem · v0.6.1
+# Last Call: Bartender Mayhem · v0.6.2
+
+New Android launcher icon: original chrome shaker and amber cocktail artwork, with a padded adaptive version for circular and rounded-square launcher masks.
 
 Android Back: on the main menu, the first press shows a clear safe-area-aware exit notice; press again within three seconds to close the app. Other screens retain their normal Back navigation and gameplay pause behavior. Touching the screen, leaving the menu or backgrounding the app cancels the confirmation.
 

@@ -1,5 +1,8 @@
 # Development handoff
 
+## 2027-01-01 — v0.6.2 launcher art
+Replaced the former LC! monogram with original high-contrast chrome shaker and amber cocktail artwork. Added a dedicated padded adaptive foreground for the 432px Android mask; the project and regular launcher icon share the new square artwork. Includes the v0.6.1 exit confirmation and all previous game features. Changed icon.png, icon_adaptive.png, export presets, Actions, README and HANDOFF. The physical device launcher is still to be verified.
+
 ## 2027-01-01 — v0.6.1 Android exit confirmation
 Main-menu Android Back now displays a prominent safe-area-aware exit banner on the first press; only a second press within three seconds closes the app. A zero-initialized deadline cannot cause a first-press quit. Expiry, touch, screen navigation and app background/focus loss cancel the confirmation. Gameplay pause/resume and options navigation are preserved. Added smoke tests for the first press, timeout, cancellation and safe-area bounds; added portrait and landscape confirmation renders to CI. Changed main.gd, export presets, Actions, README and HANDOFF. Physical Android system-Back testing remains to be done.
 
